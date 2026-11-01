@@ -1,6 +1,7 @@
 import * as store from './store.js';
 import * as src from './sources.js';
 import { CoverFlow } from './coverflow.js';
+import { PreviewPlayer } from './preview.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -223,6 +224,7 @@ function onCenter(i) {
   if (!album) return;
   if (!firstCenter && state.current !== album) hideHint();
   firstCenter = false;
+  if (player.album && player.album !== album) player.stop();
   state.current = album;
   renderInfo(album);
   $('#position').textContent = `${i + 1} of ${flow.count}`;
@@ -253,14 +255,18 @@ function renderBack(el, album) {
   const stats = statsFor(album);
   const multiDisc = new Set((album.tracks || []).map((t) => t.disc)).size > 1;
   let disc = 0;
-  const rows = (album.tracks || []).map((t) => {
+  const rows = (album.tracks || []).map((t, i) => {
     let head = '';
     if (multiDisc && t.disc !== disc) {
       disc = t.disc;
       head = `<li class="disc">Disc ${disc}</li>`;
     }
     const isTop = stats?.top?.c > 1 && stats.top.key === src.trackKey(album.artist, t.title);
-    return `${head}<li class="${isTop ? 'top' : ''}"><span class="n">${esc(t.n)}</span><span class="t">${esc(t.title)}</span><span class="d">${dur(t.ms)}</span></li>`;
+    const inner = `<span class="n"><span class="num">${esc(t.n)}</span>${PLAY_ICON}${EQ}</span><span class="t">${esc(t.title)}</span><span class="d">${dur(t.ms)}</span>`;
+    const row = t.preview
+      ? `<button class="track-btn" type="button" data-play="${i}" aria-label="Play a 30-second preview of ${esc(t.title)}">${inner}</button>`
+      : `<div class="track-btn no-preview">${inner}</div>`;
+    return `${head}<li class="track${isTop ? ' top' : ''}" data-i="${i}">${row}</li>`;
   }).join('');
   el.innerHTML = `
     <button class="back-head" type="button" data-action="unflip" aria-label="Turn back to the cover">
@@ -272,6 +278,53 @@ function renderBack(el, album) {
       <a href="${esc(sicuro(album.appleMusicUrl))}" target="_blank" rel="noopener">Apple Music</a>
       <a href="${esc(sicuro(src.spotifyUrl(album)))}" target="_blank" rel="noopener">Spotify</a>
     </div>`;
+  paintPlayback(player);
+  ensurePreviews(album);
+}
+
+// ---------- Previews ----------
+
+const PLAY_ICON = '<svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const PAUSE_ICON = '<svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
+const EQ = '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>';
+
+const player = new PreviewPlayer(paintPlayback);
+
+function paintPlayback(p) {
+  const album = flow.items[flow.center];
+  document.querySelectorAll('.cover.center .back .track').forEach((li) => {
+    const active = p.album === album && Number(li.dataset.i) === p.index;
+    li.classList.toggle('active', active);
+    li.classList.toggle('paused', active && !p.playing);
+    if (active) li.style.setProperty('--p', `${(p.progress * 100).toFixed(1)}%`);
+    const btn = li.querySelector('button');
+    if (btn) btn.setAttribute('aria-pressed', String(active && p.playing));
+  });
+  const pill = $('#now-playing');
+  pill.hidden = !p.album;
+  if (!p.album) return;
+  pill.classList.toggle('paused', !p.playing);
+  pill.querySelector('.np-text').textContent = p.track.title;
+  pill.querySelector('.np-icon').innerHTML = p.playing ? PAUSE_ICON : PLAY_ICON;
+  pill.setAttribute('aria-label', `${p.playing ? 'Pause' : 'Play'} the preview of ${p.track.title}`);
+}
+
+// Albums added before previews existed get their clip links once, quietly.
+const previewChecks = new Set();
+async function ensurePreviews(album) {
+  if (!album.tracks?.length || album.tracks.some((t) => 'preview' in t) || previewChecks.has(album.id)) return;
+  previewChecks.add(album.id);
+  try {
+    const fresh = await src.lookupAlbum(album.itunesId);
+    const byPos = new Map(fresh.tracks.map((t) => [`${t.disc}-${t.n}`, t.preview]));
+    update(album, {
+      tracks: album.tracks.map((t) => ({ ...t, preview: byPos.get(`${t.disc}-${t.n}`) || null })),
+      label: album.label || fresh.label,
+    });
+    if (flow.flipped && flow.items[flow.center] === album) flow.refreshBack();
+  } catch {
+    previewChecks.delete(album.id); // offline: try again next time
+  }
 }
 
 // Links come from the catalogue or from a backup file someone may have edited: only https links are used.
@@ -747,6 +800,11 @@ $('#btn-add').addEventListener('click', () => openAdd(hasHistory() ? 'recent' : 
 $('#btn-settings').addEventListener('click', () => { renderSettings(); settingsSheet.showModal(); });
 
 document.addEventListener('click', (e) => {
+  const play = e.target.closest('[data-play]');
+  if (play) {
+    player.toggle(flow.items[flow.center], Number(play.dataset.play));
+    return;
+  }
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const actions = {
@@ -755,6 +813,7 @@ document.addEventListener('click', (e) => {
     prev: () => flow.prev(),
     next: () => flow.next(),
     unflip: () => flow.toggleFlip(false),
+    nowplaying: () => player.toggle(player.album, player.index),
     settings: () => { addSheet.close(); renderSettings(); settingsSheet.showModal(); },
   };
   actions[el.dataset.action]?.();

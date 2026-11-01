@@ -1,0 +1,41 @@
+import Foundation
+
+/// Loose form of a title or name, so "OK Computer (Remastered)" matches "OK Computer".
+/// Same rules as `norm` in the web app's sources.js.
+public func norm(_ s: String) -> String {
+    var t = s.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+    t = t.replacingPattern(#"\s*[(\[][^)\]]*[)\]]"#, with: "")
+    t = t.replacingPattern(#"\s+-\s+.*\b(remaster(ed)?|version|edit|mix|live|mono|stereo|deluxe|edition|anniversary)\b.*$"#, with: "")
+    t = t.replacingPattern(#"\s+(feat|ft)\.?\s.*$"#, with: "")
+    t = t.replacingOccurrences(of: "&", with: " and ")
+    t = t.replacingPattern(#"^the\s+"#, with: "")
+    t = t.replacingPattern(#"[^a-z0-9]+"#, with: " ")
+    return t.trimmingCharacters(in: .whitespaces)
+}
+
+/// Key that identifies a song across Spotify, Last.fm and Apple's catalogue.
+public func trackKey(artist: String, track: String) -> String { "\(norm(artist))|\(norm(track))" }
+
+/// "℗ 2013 Daft Life Limited under exclusive license to Columbia Records" → "Columbia Records".
+public func labelFrom(copyright: String?) -> String {
+    guard var label = copyright, !label.isEmpty else { return "" }
+    if let afterMark = label.firstMatch(#"^.*(?:℗|©|\(P\)|\(C\))\s*(?:\d{4})?[\s,]*(.*)$"#) { label = afterMark }
+    if let licensee = label.firstMatch(#"under (?:exclusive )?licen[cs]e to (.+)$"#) { label = licensee }
+    if let range = label.range(of: #"\.\s"#, options: .regularExpression) { label = String(label[..<range.lowerBound]) }
+    return label.trimmingCharacters(in: CharacterSet(charactersIn: ".,").union(.whitespaces))
+}
+
+extension String {
+    func replacingPattern(_ pattern: String, with replacement: String) -> String {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return self }
+        return re.stringByReplacingMatches(in: self, range: NSRange(startIndex..., in: self), withTemplate: replacement)
+    }
+
+    /// First capture group of the first match.
+    func firstMatch(_ pattern: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let m = re.firstMatch(in: self, range: NSRange(startIndex..., in: self)), m.numberOfRanges > 1,
+              let r = Range(m.range(at: 1), in: self) else { return nil }
+        return String(self[r])
+    }
+}

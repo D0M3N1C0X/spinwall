@@ -143,7 +143,10 @@ export async function lookupAlbum(itunesId) {
   const tracks = data.results
     .filter((r) => r.wrapperType === 'track' && r.kind === 'song')
     .sort((a, b) => (a.discNumber - b.discNumber) || (a.trackNumber - b.trackNumber))
-    .map((r) => ({ n: r.trackNumber, disc: r.discNumber, title: r.trackName, ms: r.trackTimeMillis || 0 }));
+    .map((r) => ({
+      n: r.trackNumber, disc: r.discNumber, title: r.trackName, ms: r.trackTimeMillis || 0,
+      preview: r.previewUrl || null, // 30-second clip, free to play
+    }));
   return {
     id: `itunes:${album.collectionId}`,
     itunesId: album.collectionId,
@@ -156,7 +159,18 @@ export async function lookupAlbum(itunesId) {
     tracks,
     artwork: artwork(album.artworkUrl100, 600),
     appleMusicUrl: cleanUrl(album.collectionViewUrl),
+    label: labelFrom(album.copyright),
   };
+}
+
+// "℗ 1997 XL Recordings Ltd" → "XL Recordings Ltd". Good enough until
+// MusicBrainz has answered with the label proper.
+export function labelFrom(copyright = '') {
+  // Text after the last ℗/© mark and its year.
+  let label = (copyright.match(/^.*(?:℗|©|\(P\)|\(C\))\s*(?:\d{4})?[\s,]*(.*)$/i)?.[1] ?? copyright).trim();
+  const licensed = label.match(/under (?:exclusive )?licen[cs]e to (.+)$/i);
+  if (licensed) label = licensed[1];
+  return label.split(/\.\s/)[0].replace(/[.,]$/, '').trim();
 }
 
 // Best catalogue match for an album name seen in someone's listening history.
