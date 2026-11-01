@@ -56,24 +56,58 @@ do {
     check("opens the backup", false, "\(error)")
 }
 
+print("My wall and To listen")
+@MainActor func libraryChecks() {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("spinwall-kit-check-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    func album(_ id: Int, _ title: String, year: Int) -> Album {
+        Album(itunesId: id, title: title, artist: "Radiohead", year: year, genre: "Alternative", trackCount: 1,
+              tracks: [Track(n: 1, disc: 1, title: "Song", ms: 200000)],
+              artwork: URL(string: "https://example.com/a.jpg")!, appleMusicUrl: nil, label: nil)
+    }
+    let store = LibraryStore(fileURL: file)
+    check("adds to the wall", store.add(album(1, "OK Computer", year: 1997), to: .wall) == .added)
+    check("adds to To listen", store.add(album(2, "Kid A", year: 2000), to: .queue) == .added)
+    check("counts each list", store.count(on: .wall) == 1 && store.count(on: .queue) == 1)
+    check("no duplicate on the same list", store.add(album(1, "OK Computer", year: 1997), to: .wall) == .alreadyHere)
+    check("an album already heard stays on the wall", store.add(album(1, "OK Computer", year: 1997), to: .queue) == .alreadyOnWall)
+    check("button says On your wall", store.addButtonState(itunesId: 1, viewing: .queue) == .onWall)
+    check("button says Move to wall", store.addButtonState(itunesId: 2, viewing: .wall) == .moveToWall)
+
+    let heard = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 30))!
+    store.markListened("itunes:2", on: heard)
+    let kidA = store.album(itunesId: 2)
+    check("I've listened moves it to the wall", kidA?.shelf == .wall && store.count(on: .queue) == 0)
+    check("…heard on the chosen day", kidA?.listenedOn == "2026-10-30", kidA?.listenedOn ?? "nil")
+    check("…and first on the wall", store.albums(on: .wall).first?.itunesId == 2)
+    check("year order", store.albums(on: .wall, sortedBy: .year).map(\.year) == [1997, 2000])
+
+    store.add(album(3, "In Rainbows", year: 2007), to: .queue)
+    check("adding a listed album to the wall moves it", store.add(album(3, "In Rainbows", year: 2007), to: .wall) == .movedToWall)
+
+    let reopened = LibraryStore(fileURL: file)
+    check("saved and reopened", reopened.count(on: .wall) == 3, "\(reopened.albums.count)")
+    if let data = try? reopened.backupData(), let back = try? Backup.decode(data) {
+        check("backup round trip keeps the list", back.library.allSatisfy { $0.shelf == .wall } && back.library.count == 3)
+    } else {
+        check("backup round trip", false)
+    }
+}
+libraryChecks()
+
 if CommandLine.arguments.contains("--online") {
     print("Apple catalogue (online)")
     let client = CatalogClient(country: "us")
-    let semaphore = DispatchSemaphore(value: 0)
-    Task {
-        do {
-            let hits = try await client.smartSearch("Blonde Frank Ocean")
-            check("smart search finds Blonde first", hits.first?.title == "Blonde", hits.prefix(3).map(\.title).joined(separator: ", "))
-            let album = try await client.lookupAlbum(1097861387)
-            check("OK Computer has 12 songs", album.tracks.count == 12, "\(album.tracks.count)")
-            check("songs have 30-second previews", album.tracks.filter { $0.preview != nil }.count >= 10)
-            check("label from the catalogue", album.label == "XL Recordings Ltd", album.label ?? "nil")
-        } catch {
-            check("catalogue reachable", false, "\(error)")
-        }
-        semaphore.signal()
+    do {
+        let hits = try await client.smartSearch("Blonde Frank Ocean")
+        check("smart search finds Blonde first", hits.first?.title == "Blonde", hits.prefix(3).map(\.title).joined(separator: ", "))
+        let album = try await client.lookupAlbum(1097861387)
+        check("OK Computer has 12 songs", album.tracks.count == 12, "\(album.tracks.count)")
+        check("songs have 30-second previews", album.tracks.filter { $0.preview != nil }.count >= 10)
+        check("label from the catalogue", album.label == "XL Recordings Ltd", album.label ?? "nil")
+    } catch {
+        check("catalogue reachable", false, "\(error)")
     }
-    semaphore.wait()
 }
 
 print(failures == 0 ? "\nAll checks passed." : "\n\(failures) check(s) failed.")

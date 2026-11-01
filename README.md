@@ -22,6 +22,7 @@ The native SwiftUI app (App Store, Apple Music, iCloud sync) follows once a Mac 
 - **Cover Flow**: drag, swipe, trackpad, arrow keys, or tap a side cover. The backdrop takes its colours from the centred cover.
 - **Turn the cover over** (tap it, press Enter, or use *Show songs*) to see the track list, with links to Apple Music and Spotify.
 - **30-second previews**: tap a song on the back of the cover to hear it. The next song follows, and the lock screen controls work.
+- **Two lists**: *My wall* for albums you've heard, *To listen* for the ones to discover. *I've listened to it* moves an album to the wall, dated today.
 - **Your notes**: star rating, the date you listened, a free note.
 - **Your listening**: play counts, most-played song, first and last play, from your imported history.
 - **About this album**: two or three sentences from Wikipedia.
@@ -60,8 +61,8 @@ sw.js                 offline cache
 
 A Swift package written feature by feature alongside the web app:
 
-- `SpinwallKit`: album model (reads web app backups), Apple catalogue with smart search, preview player.
-- `SpinwallUI`: SwiftUI views. Liquid Glass code sits behind `#if compiler(>=6.2)`.
+- `SpinwallKit`: album model (reads and writes web app backups), library store with the two lists, Apple catalogue with smart search, preview player.
+- `SpinwallUI`: SwiftUI views (back of the cover, now-playing pill, list switcher, the *I've listened to it* box). Liquid Glass code sits behind `#if compiler(>=6.2)`.
 - `ios/check.sh`: compiles the package with the Command Line Tools alone and runs `kit-check` (`--online` also queries Apple's catalogue). The Xcode project is created on a Mac that runs Xcode 26.
 
 ## Porting to SwiftUI

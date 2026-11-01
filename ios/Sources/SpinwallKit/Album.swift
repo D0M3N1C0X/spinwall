@@ -25,6 +25,11 @@ public struct Blurb: Codable, Hashable, Sendable {
     public var url: URL
 }
 
+/// Which list an album is on: the wall of albums you've heard, or "To listen".
+public enum Shelf: String, Codable, Sendable, CaseIterable {
+    case wall, queue
+}
+
 /// An album on the wall. The fields and their names match the web app, so a
 /// backup saved from the web app opens in the native app unchanged.
 public struct Album: Codable, Hashable, Sendable, Identifiable {
@@ -42,6 +47,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
     public var label: String?
 
     // What the person adds
+    public var shelf: Shelf
     public var addedAt: Date
     public var rating: Int
     public var note: String
@@ -52,7 +58,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
     public init(
         itunesId: Int, title: String, artist: String, year: Int?, genre: String,
         trackCount: Int, tracks: [Track], artwork: URL, appleMusicUrl: URL?, label: String?,
-        addedAt: Date = Date()
+        shelf: Shelf = .wall, addedAt: Date = Date()
     ) {
         self.id = "itunes:\(itunesId)"
         self.itunesId = itunesId
@@ -66,6 +72,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
         self.artwork = artwork
         self.appleMusicUrl = appleMusicUrl
         self.label = label
+        self.shelf = shelf
         self.addedAt = addedAt
         self.rating = 0
         self.note = ""
@@ -84,7 +91,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
 
     public var hasPreviews: Bool { tracks.contains { $0.preview != nil } }
 
-    static func day(_ date: Date) -> String {
+    public static func day(_ date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
@@ -92,7 +99,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
     // Backups from older versions miss some fields: fill in sensible defaults.
     private enum CodingKeys: String, CodingKey {
         case id, itunesId, title, artist, year, genre, trackCount, durationMs, tracks, artwork,
-             appleMusicUrl, label, addedAt, rating, note, listenedOn, blurb, blurbTried
+             appleMusicUrl, label, shelf, addedAt, rating, note, listenedOn, blurb, blurbTried
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +116,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
         artwork = try c.decode(URL.self, forKey: .artwork)
         appleMusicUrl = try? c.decodeIfPresent(URL.self, forKey: .appleMusicUrl)
         label = try c.decodeIfPresent(String.self, forKey: .label)
+        shelf = (try? c.decodeIfPresent(Shelf.self, forKey: .shelf)) ?? .wall
         addedAt = try c.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
         rating = try c.decodeIfPresent(Int.self, forKey: .rating) ?? 0
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
@@ -139,5 +147,23 @@ public struct Backup: Codable, Sendable {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Not a Spinwall backup"))
         }
         return backup
+    }
+
+    public init(library: [Album]) {
+        app = "spinwall"
+        version = 1
+        self.library = library
+    }
+
+    /// The same JSON the web app writes, so a backup moves both ways.
+    public func encoded() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, e in
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var c = e.singleValueContainer()
+            try c.encode(f.string(from: date))
+        }
+        return try encoder.encode(self)
     }
 }

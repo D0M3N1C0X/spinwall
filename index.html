@@ -36,6 +36,12 @@
     </div>
   </header>
 
+  <div id="shelf-switch" class="segmented shelf-switch" role="tablist" aria-label="Which list to show" data-tab="wall">
+    <span class="seg-thumb" aria-hidden="true"></span>
+    <button role="tab" type="button" data-shelf="wall" aria-selected="true">My wall <span class="count"></span></button>
+    <button role="tab" type="button" data-shelf="queue" aria-selected="false">To listen <span class="count"></span></button>
+  </div>
+
   <main>
     <section id="empty" class="empty" hidden>
       <div class="empty-art" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -76,9 +82,14 @@
         <button id="i-flip" class="pill-btn ghost" type="button" aria-pressed="false">Show songs</button>
       </div>
 
+      <div id="i-queue" class="queue-box" hidden>
+        <p id="i-since" class="meta"></p>
+        <button id="i-listened" class="pill-btn big" type="button">I’ve listened to it</button>
+      </div>
+
       <div class="info-grid">
         <div class="mine">
-          <h3 class="section-label">Your notes</h3>
+          <h3 id="i-notes-label" class="section-label">Your notes</h3>
           <div id="i-stars" class="stars" role="radiogroup" aria-label="Your rating"></div>
           <label class="field">
             <span>Listened on</span>

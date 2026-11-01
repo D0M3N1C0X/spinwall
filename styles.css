@@ -504,7 +504,20 @@ button.track-btn:hover .ic-play { opacity: 1; color: var(--text); }
   --lg-drop: 0 4px 14px rgba(0, 0, 0, 0.25);
   transition: transform 0.55s var(--spring);
 }
-.segmented[data-tab="recent"] .seg-thumb { transform: translateX(100%); }
+.segmented[data-tab="recent"] .seg-thumb, .segmented[data-tab="queue"] .seg-thumb { transform: translateX(100%); }
+
+/* My wall / To listen */
+.shelf-switch { width: min(340px, calc(100% - 32px)); margin: 8px auto 0; }
+.shelf-switch .count { margin-left: 4px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.info[data-shelf="queue"] #i-stars, .info[data-shelf="queue"] .field { display: none; }
+.queue-box {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  margin-top: 14px; padding: 14px 16px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.queue-box .meta { margin: 0; }
+@media (max-width: 420px) { .queue-box .pill-btn { flex: 1; } }
 
 .search-field { background: rgba(255, 255, 255, 0.07); --lg-drop: none; border-radius: 14px; }
 .toast { background: rgba(255, 255, 255, 0.12); }

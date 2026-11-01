@@ -16,8 +16,12 @@ const state = {
   library: [],
   history: emptyHistory(),
   sort: store.pref('sort') || 'added',
+  shelf: store.pref('shelf') === 'queue' ? 'queue' : 'wall', // "My wall" or "To listen"
   current: null,
 };
+
+const shelfOf = (album) => album.shelf || 'wall';
+const onShelf = (shelf) => state.library.filter((a) => shelfOf(a) === shelf);
 
 // ---------- Formatting ----------
 
@@ -198,11 +202,20 @@ function sorted() {
     year: (a, b) => (a.year ?? 9999) - (b.year ?? 9999) || byName(a, b),
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || b.addedAt.localeCompare(a.addedAt),
   };
-  return [...state.library].sort(orders[state.sort] || orders.added);
+  const order = state.shelf === 'queue' && state.sort === 'rating' ? 'added' : state.sort;
+  return onShelf(state.shelf).sort(orders[order] || orders.added);
 }
 
 function refreshWall(centerId = state.current?.id) {
-  const empty = state.library.length === 0;
+  const queue = state.shelf === 'queue';
+  const empty = onShelf(state.shelf).length === 0;
+  renderShelfSwitch();
+  $('#empty h2').textContent = queue ? 'Nothing to listen to yet' : 'Your wall is empty';
+  $('#empty p').textContent = queue
+    ? 'Keep here the albums you want to discover. When you’ve heard one, it moves to your wall with one tap.'
+    : 'Add the albums you’ve listened to, then flip through them like a shelf of records.';
+  $('#empty [data-action="add"]').textContent = queue ? 'Find an album to discover' : 'Add your first album';
+  $('#empty [data-action="demo"]').hidden = queue;
   $('#empty').hidden = !empty;
   $('#wall').hidden = empty;
   $('#wall-bar').hidden = empty;
@@ -216,6 +229,28 @@ function refreshWall(centerId = state.current?.id) {
   $('#hint').hidden = Boolean(store.pref('hintSeen'));
   flow.setItems(sorted(), centerId);
 }
+
+function renderShelfSwitch() {
+  const sw = $('#shelf-switch');
+  sw.dataset.tab = state.shelf;
+  sw.querySelectorAll('[data-shelf]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.shelf === state.shelf));
+    const n = onShelf(b.dataset.shelf).length;
+    b.querySelector('.count').textContent = n ? String(n) : '';
+  });
+}
+
+function showShelf(shelf, centerId) {
+  state.shelf = store.pref('shelf', shelf);
+  player.stop();
+  state.current = null;
+  refreshWall(centerId ?? store.pref(`center.${shelf}`));
+}
+
+$('#shelf-switch').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-shelf]');
+  if (b && b.dataset.shelf !== state.shelf) showShelf(b.dataset.shelf);
+});
 
 let centerTimer = 0;
 let firstCenter = true;
@@ -234,7 +269,7 @@ function onCenter(i) {
   centerTimer = setTimeout(() => {
     backdropFor(album);
     ensureBlurb(album);
-    store.pref('center', album.id);
+    store.pref(`center.${state.shelf}`, album.id);
   }, 140);
 }
 
@@ -351,6 +386,13 @@ function renderInfo(album) {
   $('#i-title').textContent = album.title;
   $('#i-artist').textContent = album.artist;
   $('#i-meta').textContent = [album.year, album.genre, songs(album), minutes(album)].filter(Boolean).join(' · ');
+  const queue = shelfOf(album) === 'queue';
+  $('#info').dataset.shelf = queue ? 'queue' : 'wall';
+  $('#i-queue').hidden = !queue;
+  if (queue) $('#i-since').textContent = `On your list since ${fmtDate(Date.parse(album.addedAt))}`;
+  $('#i-notes-label').textContent = queue ? 'Why you want to hear it' : 'Your notes';
+  $('#i-note').placeholder = queue ? 'Who recommended it? What caught your ear?' : 'What did it make you feel? Where were you?';
+  $('#i-remove').textContent = queue ? 'Remove from list' : 'Remove from wall';
   renderStars(album.rating);
   $('#i-date').value = album.listenedOn || '';
   $('#i-note').value = album.note || '';
@@ -361,6 +403,12 @@ function renderInfo(album) {
 function renderStats(album) {
   const el = $('#i-stats');
   const s = statsFor(album);
+  if (shelfOf(album) === 'queue') {
+    el.innerHTML = s
+      ? `<p>You’ve already played its songs <strong>${plural(s.plays, 'time')}</strong>, last ${relative(s.last)}. Time to move it to your wall?</p>`
+      : '<p class="muted">You haven’t played it yet.</p>';
+    return;
+  }
   if (s) {
     el.innerHTML = `
       <p>You’ve played its songs <strong>${plural(s.plays, 'time')}</strong>.</p>
@@ -420,36 +468,57 @@ $('#i-flip').addEventListener('click', () => {
 $('#i-remove').addEventListener('click', () => {
   const album = state.current;
   if (!album) return;
-  if (!confirm(`Remove “${album.title}” from your wall? Your rating and notes for it will be deleted.`)) return;
+  const where = shelfOf(album) === 'queue' ? 'your list' : 'your wall';
+  if (!confirm(`Remove “${album.title}” from ${where}? Your notes for it will be deleted.`)) return;
   const at = flow.center;
   state.library = state.library.filter((a) => a !== album);
   saveLibrary();
   const next = sorted();
   state.current = null;
   refreshWall(next[Math.min(at, next.length - 1)]?.id);
-  toast('Removed from your wall');
+  toast(`Removed from ${where}`);
+});
+
+// From "To listen" to the wall: today becomes the day you listened to it.
+$('#i-listened').addEventListener('click', () => {
+  const album = state.current;
+  if (!album) return;
+  const at = flow.center;
+  update(album, { shelf: 'wall', addedAt: new Date().toISOString(), listenedOn: isoDate(Date.now()) });
+  const next = sorted();
+  state.current = null;
+  refreshWall(next[Math.min(at, next.length - 1)]?.id);
+  toast(`“${album.title}” is on your wall now`);
 });
 
 // ---------- Adding albums ----------
 
-const inLibrary = (itunesId) => state.library.some((a) => a.itunesId === itunesId);
-
-async function addAlbum(itunesId, { quiet = false } = {}) {
+async function addAlbum(itunesId, { quiet = false, shelf = state.shelf } = {}) {
   const existing = state.library.find((a) => a.itunesId === itunesId);
   if (existing) {
-    if (!quiet) { refreshWall(existing.id); toast('Already on your wall'); }
+    // Adding to the wall an album from "To listen" means it has been heard.
+    if (shelfOf(existing) === 'queue' && shelf === 'wall') {
+      const stats = statsFor(existing);
+      update(existing, { shelf: 'wall', addedAt: new Date().toISOString(), listenedOn: isoDate(stats ? stats.last : Date.now()) });
+      if (!quiet) { refreshWall(existing.id); toast(`Moved “${existing.title}” to your wall`); }
+      return true;
+    }
+    if (!quiet) {
+      if (shelfOf(existing) === state.shelf) refreshWall(existing.id);
+      toast(shelfOf(existing) === 'wall' ? 'Already on your wall' : 'Already on your list');
+    }
     return true;
   }
   try {
     const data = await src.lookupAlbum(itunesId);
-    const album = { ...data, addedAt: new Date().toISOString(), rating: 0, note: '', listenedOn: '', blurb: null, blurbTried: false, colors: null };
+    const album = { ...data, shelf, addedAt: new Date().toISOString(), rating: 0, note: '', listenedOn: '', blurb: null, blurbTried: false, colors: null };
     const stats = statsFor(album);
     album.listenedOn = isoDate(stats ? stats.last : Date.now());
     state.library.push(album);
     saveLibrary();
     if (!quiet) {
       refreshWall(album.id);
-      toast(`Added “${album.title}”`);
+      toast(shelf === 'queue' ? `Added “${album.title}” to To listen` : `Added “${album.title}”`);
     }
     return true;
   } catch {
@@ -471,7 +540,7 @@ async function addClassics(btn) {
     btn.textContent = `Adding ${added + 1} of ${CLASSICS.length}…`;
     try {
       const hit = await src.findAlbum(artist, title);
-      if (hit && await addAlbum(hit.itunesId, { quiet: true })) added += 1;
+      if (hit && await addAlbum(hit.itunesId, { quiet: true, shelf: 'wall' })) added += 1;
     } catch { /* skip this one */ }
   }
   btn.disabled = false;
@@ -493,6 +562,10 @@ const message = (title, text, button = '') =>
 const NOTE_ICON = '<span class="ph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span>';
 
 function openAdd(tab = 'search') {
+  const queue = state.shelf === 'queue';
+  $('#add-title').textContent = queue ? 'Add to To listen' : 'Add to your wall';
+  $('#add-sheet .segmented').hidden = queue; // history only suggests albums already heard
+  if (queue) tab = 'search';
   selectTab(tab);
   if (!addSheet.open) addSheet.showModal();
   if (tab === 'search') {
@@ -503,7 +576,7 @@ function openAdd(tab = 'search') {
 
 function selectTab(tab) {
   const recent = tab === 'recent';
-  document.querySelector('.segmented').dataset.tab = tab;
+  $('#add-sheet .segmented').dataset.tab = tab;
   $('#tab-search').setAttribute('aria-selected', String(!recent));
   $('#tab-recent').setAttribute('aria-selected', String(recent));
   $('#pane-search').hidden = recent;
@@ -523,6 +596,16 @@ searchInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(); }
 });
 
+// What the Add button says for a search result, given where the album already is.
+function addButtonState(itunesId, title) {
+  const existing = state.library.find((a) => a.itunesId === itunesId);
+  if (!existing) return { label: 'Add', done: false, aria: `Add ${title}` };
+  const where = shelfOf(existing);
+  if (where === state.shelf) return { label: 'Added', done: true, aria: `${title} is already here` };
+  if (where === 'queue') return { label: 'Move to wall', done: false, aria: `Move ${title} from To listen to your wall` };
+  return { label: 'On your wall', done: true, aria: `${title} is already on your wall` };
+}
+
 async function runSearch() {
   const term = searchInput.value.trim();
   const seq = ++searchSeq;
@@ -533,11 +616,11 @@ async function runSearch() {
     if (seq !== searchSeq) return;
     searchResults.innerHTML = list.length
       ? list.map((r) => {
-        const added = inLibrary(r.itunesId);
+        const { label, done, aria } = addButtonState(r.itunesId, r.title);
         return `<li class="row">
           <img src="${esc(r.thumb)}" alt="" loading="lazy">
           <div class="txt"><strong>${esc(r.title)}</strong><span>${esc([r.artist, r.year].filter(Boolean).join(' · '))}</span></div>
-          <button class="pill-btn add-btn${added ? ' done' : ''}" type="button" data-add="${r.itunesId}" ${added ? 'disabled' : ''} aria-label="${added ? `${esc(r.title)} is on your wall` : `Add ${esc(r.title)}`}">${added ? 'Added' : 'Add'}</button>
+          <button class="pill-btn add-btn${done ? ' done' : ''}" type="button" data-add="${r.itunesId}" ${done ? 'disabled' : ''} aria-label="${esc(aria)}">${label}</button>
         </li>`;
       }).join('')
       : message('No albums found', 'Check the spelling, or try the artist’s name.');
@@ -576,9 +659,15 @@ function recentAlbums() {
       g.counts.set(key, Math.max(g.counts.get(key) || 0, e.c));
     }
   }
-  const onWall = new Set(state.library.map((a) => `${src.norm(a.artist)}|${src.norm(a.title)}`));
+  const keys = (shelf) => new Set(onShelf(shelf).map((a) => `${src.norm(a.artist)}|${src.norm(a.title)}`));
+  const onWall = keys('wall');
+  const queued = keys('queue');
   return [...groups.entries()]
-    .map(([gk, g]) => ({ artist: g.artist, album: g.album, last: g.last, plays: [...g.counts.values()].reduce((s, c) => s + c, 0), added: onWall.has(gk) }))
+    .map(([gk, g]) => ({
+      artist: g.artist, album: g.album, last: g.last,
+      plays: [...g.counts.values()].reduce((s, c) => s + c, 0),
+      added: onWall.has(gk), queued: queued.has(gk),
+    }))
     .sort((a, b) => b.last - a.last)
     .slice(0, 80);
 }
@@ -596,7 +685,7 @@ function renderRecent() {
   recentResults.innerHTML = suggestions.length
     ? suggestions.map((s, i) => `<li class="row">${NOTE_ICON}
         <div class="txt"><strong>${esc(s.album)}</strong><span>${esc(s.artist)} · ${plural(s.plays, 'play')} · ${relative(s.last)}</span></div>
-        <button class="pill-btn add-btn${s.added ? ' done' : ''}" type="button" data-suggest="${i}" ${s.added ? 'disabled' : ''} aria-label="${s.added ? `${esc(s.album)} is on your wall` : `Add ${esc(s.album)}`}">${s.added ? 'Added' : 'Add'}</button>
+        <button class="pill-btn add-btn${s.added ? ' done' : ''}" type="button" data-suggest="${i}" ${s.added ? 'disabled' : ''} aria-label="${s.added ? `${esc(s.album)} is on your wall` : `${s.queued ? 'Move' : 'Add'} ${esc(s.album)}`}">${s.added ? 'Added' : s.queued ? 'Move to wall' : 'Add'}</button>
       </li>`).join('')
     : message('Finding your albums…', 'This takes a moment the first time.');
   resolveMissingAlbums();
@@ -796,7 +885,7 @@ document.querySelectorAll('dialog').forEach((d) => {
   d.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => d.close()));
 });
 
-$('#btn-add').addEventListener('click', () => openAdd(hasHistory() ? 'recent' : 'search'));
+$('#btn-add').addEventListener('click', () => openAdd(state.shelf === 'wall' && hasHistory() ? 'recent' : 'search'));
 $('#btn-settings').addEventListener('click', () => { renderSettings(); settingsSheet.showModal(); });
 
 document.addEventListener('click', (e) => {
@@ -825,7 +914,7 @@ async function init() {
   if (history) state.history = { ...emptyHistory(), ...history };
   if (!state.history.lastfm.user) state.history.lastfm.user = store.pref('lastfmUser') || '';
   paint(null);
-  refreshWall(store.pref('center'));
+  refreshWall(store.pref(`center.${state.shelf}`) || store.pref('center'));
   renderSettings();
   // Keep Last.fm plays current without asking, at most once an hour.
   if (state.history.lastfm.user && Date.now() - state.history.lastfm.syncedAt > 3600000) syncLastfm({ quiet: true });
