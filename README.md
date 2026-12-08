@@ -55,7 +55,14 @@ js/sources.js         catalogue, Wikipedia, Spotify and Last.fm parsing
 js/store.js           IndexedDB storage
 js/config.js          Last.fm key
 sw.js                 offline cache
+tests/                offline checks for js/sources.js
 ```
+
+## Tests
+
+`node --test` (Node 22, no install) checks the parts that decide what you see: title matching, the label from the
+copyright line, both kinds of Spotify history file, play counts, and search ranking with Apple's catalogue replaced by
+canned answers, so the tests need no network. They run on every push in GitHub Actions.
 
 ## Native app (`ios/`)
 
