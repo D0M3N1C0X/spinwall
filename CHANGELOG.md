@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-21
 
 - **A backup is checked before it replaces the wall.** A damaged file used to be stored as it was and could stop the app
   at every start. Now damaged entries are left out and counted, and only `https` links are accepted.
