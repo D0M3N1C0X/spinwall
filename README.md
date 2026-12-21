@@ -7,10 +7,20 @@
 
 # Spinwall
 
-Your listened albums, on a wall you can flip through. Cover Flow for iPhone, iPad and Mac.
+> **Status: prototype.** The web app works and is online; 17 offline tests run on each change. The native iOS app is
+> unfinished, and Last.fm sync is off until a key is set. Last checked: 21 December 2026.
 
-This folder is the **web app**: it runs today in Safari and installs to the Home Screen.
-The native SwiftUI app (App Store, Apple Music, iCloud sync) follows once a Mac that runs Xcode 26 is available.
+[![tests](https://github.com/D0M3N1C0X/spinwall/actions/workflows/test.yml/badge.svg)](https://github.com/D0M3N1C0X/spinwall/actions/workflows/test.yml)
+[![CodeQL](https://github.com/D0M3N1C0X/spinwall/actions/workflows/codeql.yml/badge.svg)](https://github.com/D0M3N1C0X/spinwall/actions/workflows/codeql.yml)
+
+Your listened albums, on a wall you can flip through. Cover Flow for iPhone, iPad and Mac, as a web app that runs in the
+browser and installs to the Home Screen. No build step and no dependencies: plain HTML, CSS and JavaScript.
+
+| On a computer | On a phone |
+|---|---|
+| <img src="docs/img/wall-desktop.webp" alt="The wall on a computer: a cover in the centre, others turned away on both sides, and the album's notes below" width="620"> | <img src="docs/img/wall-phone.webp" alt="The same wall on a phone, with the album's stars, date and note" width="200"> |
+
+*The albums and covers in these pictures are invented.*
 
 ## Open it
 
@@ -29,7 +39,17 @@ The native SwiftUI app (App Store, Apple Music, iCloud sync) follows once a Mac 
 - **Add albums** by searching the catalogue, or from *Recently played* in your history.
 - **Backup**: save the wall to a file and open it on another device.
 
-Everything is stored on the device (IndexedDB). There are no accounts and no server.
+## Where your wall lives
+
+There are no accounts and no server. The wall, the notes and the history are kept in this browser (IndexedDB), on this
+device. That has a price worth knowing:
+
+- **Clearing the browser's website data deletes the wall**, and so can removing the app. The app asks the browser not
+  to evict it, and says so if it cannot save, but the browser has the last word.
+- **Save a backup** from *Settings → Backup* now and then. It is a readable JSON file with albums, notes and history.
+- **Opening a backup replaces the wall**, after a confirmation. The file is checked first: damaged entries are left out
+  and counted, and only `https` links are accepted.
+- Search terms go to Apple's catalogue, and album and artist names to Wikipedia. Notes and history are never sent.
 
 ## Data sources
 
@@ -53,20 +73,23 @@ js/coverflow.js       the 3D wall: layout, physics, input
 js/app.js             screens, saving, statistics, settings
 js/sources.js         catalogue, Wikipedia, Spotify and Last.fm parsing
 js/store.js           IndexedDB storage
+js/backup.js          checks a backup file before it replaces the wall
+js/preview.js         30-second previews and lock-screen controls
 js/config.js          Last.fm key
 sw.js                 offline cache
-tests/                offline checks for js/sources.js
+tests/                offline checks for js/sources.js and js/backup.js
 ```
 
 ## Tests
 
 `node --test` (Node 22, no install) checks the parts that decide what you see: title matching, the label from the
 copyright line, both kinds of Spotify history file, play counts, and search ranking with Apple's catalogue replaced by
-canned answers, so the tests need no network. They run on every push in GitHub Actions.
+canned answers, so the tests need no network. A second file checks what a restored backup may bring in. They run on every push in GitHub Actions.
 
 ## Native app (`ios/`)
 
-A Swift package written feature by feature alongside the web app:
+Unfinished: it needs a Mac with Xcode 26 to become an App Store app. It is a Swift package written feature by feature
+alongside the web app:
 
 - `SpinwallKit`: album model (reads and writes web app backups), library store with the two lists, Apple catalogue with smart search, preview player.
 - `SpinwallUI`: SwiftUI views (back of the cover, now-playing pill, list switcher, the *I've listened to it* box). Liquid Glass code sits behind `#if compiler(>=6.2)`.
@@ -90,4 +113,5 @@ The album model to keep: `id, itunesId, title, artist, year, genre, trackCount, 
 
 Built by **Domenico Perroni**, based in Kraków. [GitHub](https://github.com/D0M3N1C0X) · [Portfolio](https://d0m3n1c0x.github.io/)
 
-MIT licensed, see [LICENSE](LICENSE).
+MIT licensed, see [LICENSE](LICENSE). To help, see [CONTRIBUTING.md](CONTRIBUTING.md); what changed is in
+[CHANGELOG.md](CHANGELOG.md).

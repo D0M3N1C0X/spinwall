@@ -2,6 +2,7 @@ import * as store from './store.js';
 import * as src from './sources.js';
 import { CoverFlow } from './coverflow.js';
 import { PreviewPlayer } from './preview.js';
+import { readBackup } from './backup.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,19 +51,27 @@ function relative(ms) {
 
 // ---------- Saving ----------
 
+// If the browser refuses to store (private window, no space), say so once: the wall would be gone on reload.
+let saveWarned = false;
+async function save(key, value) {
+  if (await store.set(key, value) || saveWarned) return;
+  saveWarned = true;
+  toast('This browser isn’t saving your changes. Save a backup from Settings.');
+}
+
 let saveTimer = 0;
 function saveLibrary() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { saveTimer = 0; store.set('library', state.library); }, 250);
+  saveTimer = setTimeout(() => { saveTimer = 0; save('library', state.library); }, 250);
 }
-const saveHistory = () => store.set('history', state.history);
+const saveHistory = () => save('history', state.history);
 
 // Closing the app or switching away saves at once instead of waiting.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden' || !saveTimer) return;
   clearTimeout(saveTimer);
   saveTimer = 0;
-  store.set('library', state.library);
+  save('library', state.library);
 });
 
 function update(album, patch) {
@@ -426,7 +435,7 @@ const blurbFailed = new Set();
 function renderBlurb(album) {
   const el = $('#i-blurb');
   if (album.blurb) {
-    el.innerHTML = `<p>${esc(album.blurb.text)}</p><a class="credit" href="${esc(album.blurb.url)}" target="_blank" rel="noopener">Read more on Wikipedia ›</a>`;
+    el.innerHTML = `<p>${esc(album.blurb.text)}</p><a class="credit" href="${esc(sicuro(album.blurb.url))}" target="_blank" rel="noopener">Read more on Wikipedia ›</a>`;
   } else if (album.blurbTried) {
     el.innerHTML = '<p class="muted">Wikipedia doesn’t have a page for this album yet.</p>';
   } else if (blurbFailed.has(album.id)) {
@@ -849,15 +858,20 @@ $('#import-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  let data;
-  try { data = JSON.parse(await file.text()); } catch { data = null; }
-  if (!data || data.app !== 'spinwall' || !Array.isArray(data.library)) {
+  const backup = readBackup(await file.text());
+  if (!backup) {
     toast('That isn’t a Spinwall backup');
     return;
   }
-  if (!confirm(`Replace your wall with this backup (${plural(data.library.length, 'album')})?`)) return;
-  state.library = data.library;
-  state.history = { ...emptyHistory(), ...(data.history || {}) };
+  const { library, history, skipped } = backup;
+  if (!library.length && skipped) {
+    toast('No album in that backup could be read');
+    return;
+  }
+  const left = skipped ? ` ${skipped === 1 ? 'One damaged entry' : `${skipped} damaged entries`} will be left out.` : '';
+  if (!confirm(`Replace your wall with this backup (${plural(library.length, 'album')})?${left}`)) return;
+  state.library = library;
+  state.history = history;
   saveLibrary();
   saveHistory();
   state.current = null;
