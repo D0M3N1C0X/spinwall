@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site-assets/cover-dark.png">
-  <img alt="Spinwall: your albums, on a Cover Flow wall. No account, no server, one web app for iPhone, iPad and Mac." src="site-assets/cover-light.png">
-</picture>
+<a href="https://d0m3n1c0x.github.io/spinwall/"><img src="site-assets/cover.svg" alt="Flip through the albums you love. No account and no server: everything stays on your device." width="100%"></a>
 
 <p align="center"><a href="https://d0m3n1c0x.github.io/spinwall/"><b>Open Spinwall</b></a></p>
 
