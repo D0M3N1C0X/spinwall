@@ -4,8 +4,8 @@
 
 # Spinwall
 
-> **Status: prototype.** The web app works and is online; 17 offline tests run on each change. The native iOS app is
-> unfinished, and Last.fm sync is off until a key is set. Last checked: 21 December 2026.
+> **Status: prototype.** The web app works and is online; 22 offline tests run on each change. The native iOS app is
+> unfinished, and Last.fm sync is off until a key is set. Last checked: 23 December 2026.
 
 [![tests](https://github.com/D0M3N1C0X/spinwall/actions/workflows/test.yml/badge.svg)](https://github.com/D0M3N1C0X/spinwall/actions/workflows/test.yml)
 [![CodeQL](https://github.com/D0M3N1C0X/spinwall/actions/workflows/codeql.yml/badge.svg)](https://github.com/D0M3N1C0X/spinwall/actions/workflows/codeql.yml)

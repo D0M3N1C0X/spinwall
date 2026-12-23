@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   norm, trackKey, labelFrom, parseSpotify, aggregate, spotifyUrl, smartSearch, lookupAlbum,
+  clock, addNewPlays, repairKeys, wasMixedUp,
 } from '../js/sources.js';
 
 // Answers keyed by the `entity` parameter of the iTunes URL.
@@ -26,6 +27,55 @@ test('norm folds titles so variants match', () => {
   assert.equal(norm('Heroes - 2017 Remaster'), 'heroes');
   assert.equal(norm(), '');
   assert.equal(trackKey('Radiohead', 'Karma Police'), 'radiohead|karma police');
+});
+
+test('names in other alphabets, or made of signs, stay apart', () => {
+  assert.equal(norm('Кино'), 'кино');
+  assert.equal(norm('ガラス (Remastered)'), 'ガラス');
+  assert.equal(norm('हिन्दी'), 'हिन्दी');
+  assert.equal(norm('÷'), '÷');
+  assert.equal(norm('(Interlude)'), '(interlude)');
+  const map = aggregate([{ ts: 1, artist: '宇多田ヒカル', track: '光' }, { ts: 2, artist: '米津玄師', track: '感電' }]);
+  assert.equal(Object.keys(map).length, 2);
+});
+
+test('clock rounds to the second before splitting off the minutes', () => {
+  assert.deepEqual([239700, 239400, 61000, 0].map(clock), ['4:00', '3:59', '1:01', '']);
+});
+
+test('the same plays from a second kind of file, or a newer export, count once', () => {
+  const extended = parseSpotify([
+    { ts: '2026-10-01T10:00:42Z', ms_played: 200000, master_metadata_track_name: 'Airbag',
+      master_metadata_album_artist_name: 'Radiohead', master_metadata_album_album_name: 'OK Computer' }]);
+  const account = parseSpotify([
+    { endTime: '2026-10-01 10:00', artistName: 'Radiohead', trackName: 'Airbag', msPlayed: 200000 },
+    { endTime: '2026-10-05 09:00', artistName: 'Radiohead', trackName: 'Airbag', msPlayed: 200000 }]);
+  const tracks = {};
+  assert.equal(addNewPlays(extended, tracks).length, 1);
+  assert.equal(addNewPlays(account, tracks).length, 1);
+  assert.equal(addNewPlays(extended, tracks).length, 0);
+  const e = tracks['radiohead|airbag'];
+  assert.deepEqual([e.c, e.m.length, e.al], [2, 2, 'OK Computer']);
+});
+
+test('stored plays move to the new keys, and the mixed-up ones are left out', () => {
+  const { tracks, dropped } = repairKeys({
+    '|': { ar: '宇多田ヒカル', t: '光', al: null, c: 9, f: 1, l: 5 },
+    'radiohead|airbag': { ar: 'Radiohead', t: 'Airbag', al: 'OK Computer', c: 2, f: 1, l: 5 },
+    'mo|kamikaze': { ar: 'Mø', t: 'Kamikaze', al: null, c: 1, f: 3, l: 3 },
+  });
+  assert.equal(dropped, 9);
+  assert.deepEqual(Object.keys(tracks), ['radiohead|airbag', 'mø|kamikaze']);
+  assert.deepEqual(repairKeys(tracks), { tracks, dropped: 0 });
+  assert.equal(wasMixedUp({ artist: 'Björk', track: 'Jóga' }), false);
+  assert.equal(wasMixedUp({ artist: 'Кино', track: 'Lemon' }), true);
+});
+
+test('lookupAlbum asks for every track, not the first fifty', async () => {
+  let asked = '';
+  globalThis.fetch = async (url) => { asked = url; return { ok: true, json: async () => ({ results: [{ wrapperType: 'collection', collectionId: 1, collectionName: 'X' }] }) }; };
+  await lookupAlbum(1);
+  assert.equal(new URL(asked).searchParams.get('limit'), '200');
 });
 
 test('labelFrom reads the label out of the copyright line', () => {

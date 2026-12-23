@@ -13,17 +13,18 @@ export const COUNTRY = /^[a-z]{2}$/.test(region) ? region : 'us';
 // ---------- Text matching ----------
 
 // Loose form of a title or name, so "OK Computer (Remastered)" matches "OK Computer".
+// Letters of every alphabet are kept; a name made only of signs ("÷") stays as it is.
 export function norm(s = '') {
-  return String(s)
-    .toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  const raw = String(s).toLowerCase();
+  return raw
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC')
     .replace(/\s*[([][^)\]]*[)\]]/g, '')
     .replace(/\s+-\s+.*\b(remaster(ed)?|version|edit|mix|live|mono|stereo|deluxe|edition|anniversary)\b.*$/, '')
     .replace(/\s+(feat|ft)\.?\s.*$/, '')
     .replace(/&/g, ' and ')
     .replace(/^the\s+/, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim() || raw.trim();
 }
 
 export const trackKey = (artist, track) => `${norm(artist)}|${norm(track)}`;
@@ -32,6 +33,13 @@ async function getJSON(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
   return res.json();
+}
+
+// Track length as minutes:seconds, rounded to the second first so 3:59.7 is 4:00.
+export function clock(ms) {
+  if (!ms) return '';
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 // ---------- Apple catalogue ----------
@@ -136,7 +144,7 @@ export async function searchSong(artist, track) {
 }
 
 export async function lookupAlbum(itunesId) {
-  const q = new URLSearchParams({ id: itunesId, entity: 'song', country: COUNTRY, lang: 'en_us' });
+  const q = new URLSearchParams({ id: itunesId, entity: 'song', limit: 200, country: COUNTRY, lang: 'en_us' });
   const data = await getJSON(`${ITUNES}/lookup?${q}`);
   const album = data.results.find((r) => r.wrapperType === 'collection');
   if (!album) throw new Error('Album not found');
@@ -238,6 +246,51 @@ export function aggregate(plays, into = {}) {
     if (!e.al && p.album) e.al = p.album;
   }
   return into;
+}
+
+// Adds only the plays not counted yet, and returns them. The two kinds of Spotify
+// file, and a newer export, cover the same months; the shorter kind says only the
+// minute, so a play is recognised by its song and minute. `m` keeps those minutes.
+export function addNewPlays(plays, into) {
+  const seen = new Map();
+  const fresh = plays.filter((p) => {
+    if (!p.artist || !p.track) return false;
+    const key = trackKey(p.artist, p.track);
+    if (!seen.has(key)) seen.set(key, new Set(into[key]?.m));
+    const minute = Math.floor(p.ts / 60000);
+    if (seen.get(key).has(minute)) return false;
+    seen.get(key).add(minute);
+    return true;
+  });
+  aggregate(fresh, into);
+  for (const [key, minutes] of seen) if (into[key]) into[key].m = [...minutes];
+  return fresh;
+}
+
+// Until 0.2.0 only a–z and 0–9 were kept in keys, so songs or artists written in
+// other alphabets shared an empty name and were counted as one song.
+const brokenKey = (key) => key.startsWith('|') || key.endsWith('|');
+const wasLatinless = (s) => !/[a-z0-9]/.test(norm(s));
+export const wasMixedUp = (play) => wasLatinless(play.artist) || wasLatinless(play.track);
+
+// Moves stored plays to today's keys. The mixed-up ones cannot be told apart:
+// they are left out, and importing the same files again brings them back.
+export function repairKeys(tracks) {
+  const out = {};
+  let dropped = 0;
+  for (const [old, e] of Object.entries(tracks)) {
+    if (brokenKey(old)) { dropped += e.c; continue; }
+    const key = trackKey(e.ar, e.t);
+    const have = out[key];
+    if (!have) { out[key] = e; continue; }
+    const latest = e.l >= have.l ? e : have;
+    out[key] = {
+      ar: have.ar, t: have.t, al: latest.al || have.al || e.al,
+      c: have.c + e.c, f: Math.min(have.f, e.f), l: Math.max(have.l, e.l),
+      ...(have.m || e.m ? { m: [...(have.m || []), ...(e.m || [])] } : {}),
+    };
+  }
+  return { tracks: out, dropped };
 }
 
 // Spotify gives two kinds of files: the "extended" history (with album names)

@@ -30,7 +30,6 @@ const dateFmt = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', 
 const fmtDate = (ms) => dateFmt.format(new Date(ms));
 const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 const songs = (a) => (a.trackCount ? plural(a.trackCount, 'song') : '');
-const dur = (ms) => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}` : '');
 function minutes(a) {
   const m = Math.round((a.durationMs || 0) / 60000);
   if (!m) return '';
@@ -231,6 +230,7 @@ function refreshWall(centerId = state.current?.id) {
   $('#info').hidden = empty;
   if (empty) {
     state.current = null;
+    player.stop(); // no album left on screen to stop it from
     flow.setItems([], null);
     paint(null);
     return;
@@ -306,7 +306,7 @@ function renderBack(el, album) {
       head = `<li class="disc">Disc ${disc}</li>`;
     }
     const isTop = stats?.top?.c > 1 && stats.top.key === src.trackKey(album.artist, t.title);
-    const inner = `<span class="n"><span class="num">${esc(t.n)}</span>${PLAY_ICON}${EQ}</span><span class="t">${esc(t.title)}</span><span class="d">${dur(t.ms)}</span>`;
+    const inner = `<span class="n"><span class="num">${esc(t.n)}</span>${PLAY_ICON}${EQ}</span><span class="t">${esc(t.title)}</span><span class="d">${src.clock(t.ms)}</span>`;
     const row = t.preview
       ? `<button class="track-btn" type="button" data-play="${i}" aria-label="Play a 30-second preview of ${esc(t.title)}">${inner}</button>`
       : `<div class="track-btn no-preview">${inner}</div>`;
@@ -772,6 +772,27 @@ function renderSettings() {
   $('#sort-select').value = state.sort;
 }
 
+// Plays stored by an older version may sit under keys the app no longer uses.
+function repairHistory() {
+  let dropped = 0;
+  for (const source of [state.history.spotify, state.history.lastfm]) {
+    const fixed = src.repairKeys(source.tracks);
+    // Last.fm is asked again from the start; Spotify files have to be picked again.
+    if (fixed.dropped && source === state.history.lastfm) {
+      state.history.lastfm = { ...emptyHistory().lastfm, user: source.user };
+      saveHistory();
+      continue;
+    }
+    source.tracks = fixed.tracks;
+    source.plays = Math.max(0, source.plays - fixed.dropped);
+    dropped += fixed.dropped;
+  }
+  if (!dropped) return;
+  state.history.resolved = Object.fromEntries(Object.entries(state.history.resolved).filter(([k]) => !/^\||\|$/.test(k)));
+  saveHistory();
+  toast('Songs in other alphabets were counted as one. Import your Spotify files again to fix them.');
+}
+
 function afterHistoryChange() {
   saveHistory();
   renderSettings();
@@ -784,30 +805,32 @@ $('#spotify-file').addEventListener('change', async (e) => {
   e.target.value = '';
   const sp = state.history.spotify;
   let added = 0;
-  let skipped = 0;
-  try {
-    for (const file of files) {
+  let read = 0;
+  const problems = [];
+  for (const file of files) {
+    try {
       const id = `${file.name}|${file.size}`;
-      if (sp.files.includes(id)) { skipped += 1; continue; }
-      const plays = src.parseSpotify(JSON.parse(await file.text()));
-      src.aggregate(plays, sp.tracks);
-      for (const p of plays) {
+      let plays = src.parseSpotify(JSON.parse(await file.text()));
+      // A file imported before 0.2.1 has no play times: only the songs it had mixed up are read again.
+      if (sp.files.includes(id)) plays = plays.filter(src.wasMixedUp);
+      else sp.files.push(id);
+      const fresh = src.addNewPlays(plays, sp.tracks);
+      for (const p of fresh) {
         sp.first = sp.first ? Math.min(sp.first, p.ts) : p.ts;
         sp.last = Math.max(sp.last, p.ts);
       }
-      sp.plays += plays.length;
-      sp.files.push(id);
-      added += plays.length;
+      sp.plays += fresh.length;
+      added += fresh.length;
+      read += 1;
+    } catch (err) {
+      problems.push(err instanceof SyntaxError ? 'That file couldn’t be read. Pick a .json file from Spotify.' : err.message);
     }
-  } catch (err) {
-    toast(err instanceof SyntaxError ? 'That file couldn’t be read. Pick a .json file from Spotify.' : err.message);
   }
-  if (added) {
-    afterHistoryChange();
-    toast(`Imported ${plural(added, 'play')}`);
-  } else if (skipped) {
-    toast('Those files were already imported');
-  }
+  if (read) afterHistoryChange();
+  const left = problems.length ? `. ${plural(problems.length, 'file')} couldn’t be read` : '';
+  if (added) toast(`Imported ${plural(added, 'play')}${left}`);
+  else if (read) toast(`Those plays were already imported${left}`);
+  else if (problems.length) toast(problems[0]);
 });
 
 let syncing = false;
@@ -872,6 +895,7 @@ $('#import-file').addEventListener('change', async (e) => {
   if (!confirm(`Replace your wall with this backup (${plural(library.length, 'album')})?${left}`)) return;
   state.library = library;
   state.history = history;
+  repairHistory();
   saveLibrary();
   saveHistory();
   state.current = null;
@@ -927,6 +951,7 @@ async function init() {
   state.library = Array.isArray(library) ? library : [];
   if (history) state.history = { ...emptyHistory(), ...history };
   if (!state.history.lastfm.user) state.history.lastfm.user = store.pref('lastfmUser') || '';
+  repairHistory();
   paint(null);
   refreshWall(store.pref(`center.${state.shelf}`) || store.pref('center'));
   renderSettings();

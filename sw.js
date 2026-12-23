@@ -1,7 +1,7 @@
 // Offline support. The app's own files are fetched fresh when online and
 // served from the cache when not; album covers are cached once and kept.
 
-const SHELL = 'spinwall-shell-v6';
+const SHELL = 'spinwall-shell-v7';
 const COVERS = 'spinwall-covers-v1';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
@@ -30,6 +30,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((res) => {
+          // A server error must not replace, or hide, the copy that works offline.
+          if (!res.ok) return caches.match(request, { ignoreSearch: true }).then((r) => r || res);
           const copy = res.clone();
           caches.open(SHELL).then((c) => c.put(request, copy));
           return res;
