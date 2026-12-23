@@ -65,6 +65,8 @@ function readTracks(raw) {
     const e = object(value);
     if (key === '__proto__' || !text(e.ar) || !text(e.t) || !count(e.c) || !count(e.l)) continue;
     out[key] = { ar: text(e.ar), t: text(e.t), al: text(e.al) || null, c: e.c, f: count(e.f) || e.l, l: e.l };
+    // The minutes of each play, by which a second import recognises them.
+    if (Array.isArray(e.m)) out[key].m = e.m.filter(Number.isInteger);
   }
   return out;
 }

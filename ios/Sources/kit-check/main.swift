@@ -15,6 +15,7 @@ check("strips remaster notes", norm("OK Computer (Remastered)") == "ok computer"
 check("strips features", norm("Get Lucky (feat. Pharrell Williams and Nile Rodgers)") == "get lucky")
 check("drops a leading The", norm("The Beatles") == "beatles")
 check("folds accents and &", norm("Beyoncé & Jay-Z") == "beyonce and jay z", norm("Beyoncé & Jay-Z"))
+check("keeps other alphabets", norm("Кино") == "кино" && norm("米津玄師") == "米津玄師" && norm("÷") == "÷")
 check("track key", trackKey(artist: "Radiohead", track: "Karma Police") == "radiohead|karma police")
 
 print("Label from copyright")

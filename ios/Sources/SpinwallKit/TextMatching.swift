@@ -3,14 +3,20 @@ import Foundation
 /// Loose form of a title or name, so "OK Computer (Remastered)" matches "OK Computer".
 /// Same rules as `norm` in the web app's sources.js.
 public func norm(_ s: String) -> String {
-    var t = s.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+    let raw = s.lowercased()
+    // The same accents as the web app: other marks (Japanese, Hindi) change the letter and stay.
+    var t = raw.decomposedStringWithCanonicalMapping
+        .replacingPattern("[\\u0300-\\u036F]", with: "")
+        .precomposedStringWithCanonicalMapping
     t = t.replacingPattern(#"\s*[(\[][^)\]]*[)\]]"#, with: "")
     t = t.replacingPattern(#"\s+-\s+.*\b(remaster(ed)?|version|edit|mix|live|mono|stereo|deluxe|edition|anniversary)\b.*$"#, with: "")
     t = t.replacingPattern(#"\s+(feat|ft)\.?\s.*$"#, with: "")
     t = t.replacingOccurrences(of: "&", with: " and ")
     t = t.replacingPattern(#"^the\s+"#, with: "")
-    t = t.replacingPattern(#"[^a-z0-9]+"#, with: " ")
-    return t.trimmingCharacters(in: .whitespaces)
+    t = t.replacingPattern(#"[^\p{L}\p{M}\p{N}]+"#, with: " ")
+        .trimmingCharacters(in: .whitespaces)
+    // A name made only of signs ("÷") stays as it is.
+    return t.isEmpty ? raw.trimmingCharacters(in: .whitespaces) : t
 }
 
 /// Key that identifies a song across Spotify, Last.fm and Apple's catalogue.

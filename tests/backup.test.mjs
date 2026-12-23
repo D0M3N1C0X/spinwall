@@ -14,7 +14,7 @@ const album = {
   colors: [[1, 2, 3], [4, 5, 6], [7, 8, 9]],
 };
 const history = {
-  spotify: { tracks: { 'radiohead|airbag': { ar: 'Radiohead', t: 'Airbag', al: 'OK Computer', c: 3, f: 10, l: 20 } }, files: ['a.json|9'], plays: 3, first: 10, last: 20 },
+  spotify: { tracks: { 'radiohead|airbag': { ar: 'Radiohead', t: 'Airbag', al: 'OK Computer', c: 3, f: 10, l: 20, m: [0, 1] } }, files: ['a.json|9'], plays: 3, first: 10, last: 20 },
   lastfm: { tracks: {}, user: 'someone', plays: 0, last: 0, syncedAt: 0 },
   resolved: { 'a|b': { album: 'B', artist: 'A' }, 'c|d': false },
 };
