@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Spinwall</title>
   <meta name="description" content="Your listened albums, on a wall you can flip through.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Spinwall">
+  <meta property="og:title" content="Spinwall: a wall of albums you can flip through">
+  <meta property="og:description" content="Open it to flip through the covers. No account and no server.">
+  <meta property="og:url" content="https://d0m3n1c0x.github.io/spinwall/">
+  <meta property="og:image" content="https://d0m3n1c0x.github.io/spinwall/site-assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#141418">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,6 +33,9 @@
   <header class="topbar">
     <h1 class="brand">Spinwall</h1>
     <div class="topbar-actions">
+      <button id="btn-share" class="icon-btn" type="button" aria-label="Share" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 7.5L12 3l4.5 4.5M7 11H5.5v9.5h13V11H17"/></svg>
+      </button>
       <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings">
         <svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.96 4.37L10.3 1.84H13.7L14.04 4.37A7.9 7.9 0 0 1 15.95 5.16L17.98 3.61L20.39 6.02L18.84 8.05A7.9 7.9 0 0 1 19.63 9.96L22.16 10.3V13.7L19.63 14.04A7.9 7.9 0 0 1 18.84 15.95L20.39 17.98L17.98 20.39L15.95 18.84A7.9 7.9 0 0 1 14.04 19.63L13.7 22.16H10.3L9.96 19.63A7.9 7.9 0 0 1 8.05 18.84L6.02 20.39L3.61 17.98L5.16 15.95A7.9 7.9 0 0 1 4.37 14.04L1.84 13.7V10.3L4.37 9.96A7.9 7.9 0 0 1 5.16 8.05L3.61 6.02L6.02 3.61L8.05 5.16A7.9 7.9 0 0 1 9.96 4.37Z"/><circle cx="12" cy="12" r="3.3"/></svg>
       </button>
@@ -42,6 +52,16 @@
       <button id="tab-wall" role="tab" type="button" data-shelf="wall" aria-selected="true" aria-controls="shelf">My wall <span class="count"></span></button>
       <button id="tab-queue" role="tab" type="button" data-shelf="queue" aria-selected="false" aria-controls="shelf" tabindex="-1">To listen <span class="count"></span></button>
     </div>
+
+    <!-- Someone else's wall, opened from a link -->
+    <section id="visit" class="visit" aria-labelledby="visit-title" hidden>
+      <div class="visit-text">
+        <h2 id="visit-title" tabindex="-1"></h2>
+        <p id="visit-note"></p>
+      </div>
+      <button id="visit-retry" class="pill-btn" type="button" hidden>Try again</button>
+      <button id="visit-leave" class="pill-btn" type="button">Go to my wall</button>
+    </section>
 
     <div id="shelf" role="tabpanel" aria-labelledby="tab-wall">
     <section id="empty" class="empty" hidden>
@@ -88,6 +108,11 @@
         <button id="i-listened" class="pill-btn big" type="button">I’ve listened to it</button>
       </div>
 
+      <div id="i-visit" class="queue-box" hidden>
+        <p id="i-theirs" class="meta"></p>
+        <button id="i-keep" class="pill-btn big" type="button">I want to hear it</button>
+      </div>
+
       <div class="info-grid">
         <div class="mine">
           <h3 id="i-notes-label" class="section-label">Your notes</h3>
@@ -99,7 +124,7 @@
           <textarea id="i-note" class="note" rows="3" placeholder="What did it make you feel? Where were you?" aria-label="Your note"></textarea>
         </div>
         <div class="about">
-          <h3 class="section-label">Your listening</h3>
+          <h3 id="i-stats-label" class="section-label">Your listening</h3>
           <div id="i-stats" class="stats"></div>
           <h3 class="section-label">About this album</h3>
           <div id="i-blurb" class="blurb"></div>
@@ -131,6 +156,48 @@
     </div>
     <div id="pane-recent" class="pane" role="tabpanel" aria-labelledby="tab-recent" hidden>
       <ul id="recent-results" class="result-list"></ul>
+    </div>
+    <p class="vh" role="status"></p>
+  </dialog>
+
+  <!-- Share -->
+  <dialog id="share-sheet" class="sheet" aria-labelledby="share-title">
+    <div class="sheet-head">
+      <h2 id="share-title">Share your wall</h2>
+      <button class="text-btn" type="button" data-close>Done</button>
+    </div>
+    <div class="sheet-body share-body">
+      <div class="share-side">
+        <div class="share-picture"><img id="share-preview" alt="" hidden><p id="share-drawing" class="group-note">Drawing the picture…</p></div>
+        <div id="share-format" class="segmented" role="radiogroup" aria-label="Shape of the picture" data-tab="post">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button type="button" role="radio" data-format="post" aria-checked="true">Post</button>
+          <button type="button" role="radio" data-format="story" aria-checked="false" tabindex="-1">Story</button>
+        </div>
+      </div>
+      <div class="share-main">
+        <label class="field share-name"><span>Your name</span>
+          <input id="share-name" type="text" maxlength="40" placeholder="Optional" autocomplete="given-name" spellcheck="false">
+        </label>
+        <label id="share-stars-row" class="field"><span>Show my stars</span><input id="share-stars" class="switch" type="checkbox" role="switch"></label>
+
+        <h3 class="group-title">Link</h3>
+        <p id="share-link-note" class="group-note"></p>
+        <div class="row-buttons">
+          <button id="share-send-link" class="pill-btn" type="button">Send link</button>
+          <button id="share-copy-link" class="pill-btn" type="button">Copy link</button>
+        </div>
+
+        <h3 class="group-title">Picture</h3>
+        <p class="group-note">The cover in the centre is the one you were looking at.</p>
+        <div class="row-buttons">
+          <button id="share-send-picture" class="pill-btn" type="button">Send picture</button>
+          <button id="share-save-picture" class="pill-btn" type="button">Save picture</button>
+          <button id="share-copy-words" class="pill-btn ghost" type="button">Copy description</button>
+        </div>
+
+        <p class="group-note share-privacy">Your notes, dates and play counts are never shared. Nothing is uploaded: the list of albums is written in the link itself, so it stays as it is today even if your wall changes.</p>
+      </div>
     </div>
     <p class="vh" role="status"></p>
   </dialog>
@@ -209,7 +276,7 @@
 
       <section class="group">
         <h3 class="group-title">Privacy</h3>
-        <p class="group-note">Your wall, notes and history stay in this browser: clearing its website data deletes them. Album details come from Apple’s public catalogue and descriptions from Wikipedia, which receive the names you look up.</p>
+        <p class="group-note">Your wall, notes and history stay in this browser: clearing its website data deletes them. Album details come from Apple’s public catalogue and descriptions from Wikipedia, which receive the names you look up. A wall leaves this browser only when you share it, without notes or dates.</p>
       </section>
     </div>
     <p class="vh" role="status"></p>

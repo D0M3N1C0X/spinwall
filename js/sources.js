@@ -143,8 +143,8 @@ export async function searchSong(artist, track) {
   return hit ? { album: hit.collectionName, artist: hit.collectionArtistName || artist } : null;
 }
 
-export async function lookupAlbum(itunesId) {
-  const q = new URLSearchParams({ id: itunesId, entity: 'song', limit: 200, country: COUNTRY, lang: 'en_us' });
+export async function lookupAlbum(itunesId, country = COUNTRY) {
+  const q = new URLSearchParams({ id: itunesId, entity: 'song', limit: 200, country, lang: 'en_us' });
   const data = await getJSON(`${ITUNES}/lookup?${q}`);
   const album = data.results.find((r) => r.wrapperType === 'collection');
   if (!album) throw new Error('Album not found');
@@ -156,19 +156,43 @@ export async function lookupAlbum(itunesId) {
       preview: r.previewUrl || null, // 30-second clip, free to play
     }));
   return {
-    id: `itunes:${album.collectionId}`,
-    itunesId: album.collectionId,
-    title: album.collectionName,
-    artist: album.artistName,
-    year: album.releaseDate ? Number(album.releaseDate.slice(0, 4)) : null,
-    genre: album.primaryGenreName || '',
+    ...albumFrom(album),
     trackCount: album.trackCount || tracks.length,
     durationMs: tracks.reduce((sum, t) => sum + t.ms, 0),
     tracks,
-    artwork: artwork(album.artworkUrl100, 600),
-    appleMusicUrl: cleanUrl(album.collectionViewUrl),
-    label: labelFrom(album.copyright),
   };
+}
+
+const albumFrom = (r) => ({
+  id: `itunes:${r.collectionId}`,
+  itunesId: r.collectionId,
+  title: r.collectionName,
+  artist: r.artistName,
+  year: r.releaseDate ? Number(r.releaseDate.slice(0, 4)) : null,
+  genre: r.primaryGenreName || '',
+  trackCount: r.trackCount || 0,
+  artwork: artwork(r.artworkUrl100, 600),
+  appleMusicUrl: cleanUrl(r.collectionViewUrl),
+  label: labelFrom(r.copyright),
+});
+
+// Many albums with few requests, because Apple allows only some a minute. Songs are not included: `tracks` is
+// null until lookupAlbum has been asked. Answers in the order of `ids`; what the catalogue does not have is missing.
+export async function lookupAlbums(ids, country = COUNTRY) {
+  const found = new Map();
+  const ask = async (list, store) => {
+    for (let i = 0; i < list.length; i += 100) {
+      const q = new URLSearchParams({ id: list.slice(i, i + 100).join(','), country: store, lang: 'en_us' });
+      for (const r of (await getJSON(`${ITUNES}/lookup?${q}`)).results) {
+        if (r.wrapperType === 'collection') found.set(r.collectionId, { ...albumFrom(r), durationMs: 0, tracks: null });
+      }
+    }
+  };
+  await ask(ids, country);
+  // Not every country's shop sells every edition: try here for what is missing there.
+  const missing = ids.filter((id) => !found.has(id));
+  if (missing.length && country !== COUNTRY) await ask(missing, COUNTRY).catch(() => {});
+  return ids.map((id) => found.get(id)).filter(Boolean);
 }
 
 // "℗ 1997 XL Recordings Ltd" → "XL Recordings Ltd". Good enough until

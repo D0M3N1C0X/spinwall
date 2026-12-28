@@ -3,6 +3,8 @@ import * as src from './sources.js';
 import { CoverFlow } from './coverflow.js';
 import { PreviewPlayer } from './preview.js';
 import { readBackup } from './backup.js';
+import { cleanName, describePicture, readLink, wallTitle, writeLink } from './share.js';
+import { drawWall, toPng } from './picture.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,6 +21,7 @@ const state = {
   sort: store.pref('sort') || 'added',
   shelf: store.pref('shelf') === 'queue' ? 'queue' : 'wall', // "My wall" or "To listen"
   current: null,
+  visit: null, // someone else's wall, opened from a link: { name, queue, country, albums }. Never saved.
 };
 
 const shelfOf = (album) => album.shelf || 'wall';
@@ -228,6 +231,7 @@ async function backdropFor(album) {
 const flow = new CoverFlow($('#stage'), { onCenter, onFlip, renderBack });
 
 function sorted() {
+  if (state.visit) return [...state.visit.albums]; // in the order they chose
   const byName = (a, b) => a.artist.localeCompare(b.artist, 'en', { sensitivity: 'base' });
   const orders = {
     added: (a, b) => b.addedAt.localeCompare(a.addedAt),
@@ -241,7 +245,8 @@ function sorted() {
 
 function refreshWall(centerId = state.current?.id) {
   const queue = state.shelf === 'queue';
-  const empty = onShelf(state.shelf).length === 0;
+  const { visit } = state;
+  const empty = (visit ? visit.albums : onShelf(state.shelf)).length === 0;
   const focus = document.activeElement;
   // What is about to be hidden, or rebuilt, can't keep the focus.
   const orphan = $(empty ? '#info' : '#empty').contains(focus) || $('#stage').contains(focus);
@@ -252,7 +257,11 @@ function refreshWall(centerId = state.current?.id) {
     : 'Add the albums you’ve listened to, then flip through them like a shelf of records.';
   $('#empty [data-action="add"]').textContent = queue ? 'Find an album to discover' : 'Add your first album';
   $('#empty [data-action="demo"]').hidden = queue;
-  $('#empty').hidden = !empty;
+  $('#empty').hidden = !empty || Boolean(visit);
+  $('#visit').hidden = !visit;
+  $('#shelf-switch').hidden = Boolean(visit);
+  $('#btn-add').hidden = Boolean(visit);
+  $('#btn-share').hidden = empty || Boolean(visit);
   $('#wall').hidden = empty;
   $('#wall-bar').hidden = empty;
   $('#info').hidden = empty;
@@ -261,7 +270,7 @@ function refreshWall(centerId = state.current?.id) {
     player.stop(); // no album left on screen to stop it from
     flow.setItems([], null);
     paint(null);
-    if (orphan) $('#empty [data-action="add"]').focus();
+    if (orphan && !visit) $('#empty [data-action="add"]').focus();
     return;
   }
   $('#hint').hidden = Boolean(store.pref('hintSeen'));
@@ -284,6 +293,7 @@ function renderShelfSwitch() {
 
 function showShelf(shelf, centerId) {
   state.shelf = store.pref('shelf', shelf);
+  state.visit = null;
   player.stop();
   state.current = null;
   refreshWall(centerId ?? store.pref(`center.${shelf}`));
@@ -318,7 +328,7 @@ function onCenter(i) {
   centerTimer = setTimeout(() => {
     backdropFor(album);
     ensureBlurb(album);
-    store.pref(`center.${state.shelf}`, album.id);
+    if (!state.visit) store.pref(`center.${state.shelf}`, album.id);
   }, 140);
 }
 
@@ -358,13 +368,35 @@ function renderBack(el, album) {
       <span class="back-titles"><span class="vh">Turn back to the cover of </span><strong>${esc(album.title)}</strong><span>${esc([songs(album), minutes(album)].filter(Boolean).join(' · '))}</span></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
     </button>
-    <ol class="tracks" aria-label="Songs">${rows || '<li><span></span><span class="t">No song list available</span></li>'}</ol>
+    <ol class="tracks" aria-label="Songs">${rows || `<li class="no-songs">${album.tracks ? 'No song list available' : songsFailed.has(album) ? 'Couldn’t load the songs. Turn the cover back and try again.' : 'Loading the songs…'}</li>`}</ol>
     <div class="back-actions">
       <a href="${esc(sicuro(album.appleMusicUrl))}" target="_blank" rel="noopener">Apple Music</a>
       <a href="${esc(sicuro(src.spotifyUrl(album)))}" target="_blank" rel="noopener">Spotify</a>
     </div>`;
   paintPlayback(player);
-  ensurePreviews(album);
+  if (album.tracks) ensurePreviews(album);
+  else ensureSongs(album);
+}
+
+// Albums of a shared wall arrive without songs, which are asked for when a cover is turned.
+const songsLoading = new Set();
+const songsFailed = new Set();
+async function ensureSongs(album) {
+  if (songsLoading.has(album) || songsFailed.has(album)) return;
+  songsLoading.add(album);
+  try {
+    const { tracks, durationMs, trackCount } = await src.lookupAlbum(album.itunesId, album.country);
+    Object.assign(album, { tracks, durationMs, trackCount });
+    say(plural(tracks.length, 'song'));
+  } catch {
+    songsFailed.add(album);
+    say('Couldn’t load the songs');
+  }
+  songsLoading.delete(album);
+  if (state.current !== album) { songsFailed.delete(album); return; }
+  renderInfo(album);
+  flow.refreshBack();
+  songsFailed.delete(album); // shown once: the next turn tries again
 }
 
 // ---------- Previews ----------
@@ -437,8 +469,11 @@ function renderInfo(album) {
   $('#i-title').textContent = album.title;
   $('#i-artist').textContent = album.artist;
   $('#i-meta').textContent = [album.year, album.genre, songs(album), minutes(album)].filter(Boolean).join(' · ');
-  const queue = shelfOf(album) === 'queue';
-  $('#info').dataset.shelf = queue ? 'queue' : 'wall';
+  const { visit } = state;
+  const queue = !visit && shelfOf(album) === 'queue';
+  $('#info').dataset.shelf = visit ? 'visit' : queue ? 'queue' : 'wall';
+  $('#i-visit').hidden = !visit;
+  if (visit) renderKeep(album);
   $('#i-queue').hidden = !queue;
   if (queue) $('#i-since').textContent = `On your list since ${fmtDate(Date.parse(album.addedAt))}`;
   $('#i-notes-label').textContent = queue ? 'Why you want to hear it' : 'Your notes';
@@ -454,6 +489,8 @@ function renderInfo(album) {
 function renderStats(album) {
   const el = $('#i-stats');
   const s = statsFor(album);
+  // On someone else's wall, only what there is to say.
+  $('#i-stats-label').hidden = el.hidden = Boolean(state.visit) && !s;
   if (shelfOf(album) === 'queue') {
     el.innerHTML = s
       ? `<p>You’ve already played its songs <strong>${plural(s.plays, 'time')}</strong>, last ${relative(s.last)}. Time to move it to your wall?</p>`
@@ -552,9 +589,217 @@ $('#i-listened').addEventListener('click', () => {
   toast(`“${album.title}” is on your wall now`);
 });
 
+// ---------- Someone else's wall ----------
+
+const visitTitle = $('#visit-title');
+
+function renderVisit(title, note, { retry = false } = {}) {
+  visitTitle.textContent = title;
+  $('#visit-note').textContent = note;
+  $('#visit-retry').hidden = !retry;
+}
+
+function visitNote({ albums, asked }) {
+  const mine = albums.filter((a) => state.library.some((b) => b.itunesId === a.itunesId)).length;
+  const lost = asked - albums.length;
+  return [
+    plural(albums.length, 'album'),
+    mine ? `${mine} you also have` : '',
+    lost ? `${lost} not in Apple’s catalogue here` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+let visitSeq = 0;
+async function openVisit() {
+  const link = readLink(location.hash);
+  const seq = ++visitSeq;
+  if (!link) {
+    if (state.visit) showShelf(state.shelf);
+    return;
+  }
+  const { ids, ratings, name, queue, country } = link;
+  const title = wallTitle(name, queue);
+  player.stop();
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  state.current = null;
+  state.visit = { name, queue, country, asked: ids.length, albums: [] };
+  refreshWall(null);
+  if (!ids.length) {
+    renderVisit('This link is damaged', 'It may have been cut when it was copied. Ask for it again.');
+    return;
+  }
+  renderVisit(title, 'Opening…');
+  let albums = [];
+  try {
+    albums = await src.lookupAlbums(ids, country);
+  } catch { /* said below */ }
+  if (seq !== visitSeq) return;
+  if (!albums.length) {
+    renderVisit(title, 'Couldn’t load the albums. Check your internet connection, or try again in a minute.', { retry: true });
+    say('Couldn’t load the albums. Check your internet connection, or try again in a minute.');
+    return;
+  }
+  state.visit.albums = albums.map((a) => ({ ...a, country, theirs: ratings[ids.indexOf(a.itunesId)], rating: 0, blurb: null, blurbTried: false, colors: null }));
+  renderVisit(title, visitNote(state.visit));
+  refreshWall(state.visit.albums[0].id);
+  visitTitle.focus({ preventScroll: true });
+}
+
+function renderKeep(album) {
+  const { visit } = state;
+  const here = state.library.find((a) => a.itunesId === album.itunesId);
+  const stars = album.theirs ? `${visit.name || 'They'} gave it ${plural(album.theirs, 'star')}` : '';
+  const where = here ? (shelfOf(here) === 'wall' ? 'It’s on your wall too' : 'It’s in your To listen') : '';
+  $('#i-theirs').textContent = [stars, where].filter(Boolean).join(' · ') || 'New to you? Keep it for later.';
+  $('#i-keep').textContent = here ? 'Added' : 'I want to hear it';
+  $('#i-keep').setAttribute('aria-disabled', String(Boolean(here)));
+}
+
+$('#i-keep').addEventListener('click', async (e) => {
+  const album = state.current;
+  const btn = e.currentTarget;
+  if (!album || !state.visit || isOff(btn)) return;
+  btn.setAttribute('aria-disabled', 'true');
+  btn.textContent = 'Adding…';
+  const ok = await addAlbum(album.itunesId, { quiet: true, shelf: 'queue', country: album.country });
+  toast(ok ? `Added “${album.title}” to To listen` : 'Couldn’t add the album. Check your internet connection.');
+  if (!state.visit) return;
+  $('#visit-note').textContent = visitNote(state.visit);
+  if (state.current) renderKeep(state.current);
+});
+
+$('#visit-leave').addEventListener('click', () => {
+  visitSeq += 1; // an answer still on its way is no longer wanted
+  history.replaceState(null, '', location.pathname + location.search);
+  showShelf(state.shelf);
+  if (state.current) flow.focus();
+  else $('#empty [data-action="add"]').focus();
+});
+$('#visit-retry').addEventListener('click', openVisit);
+window.addEventListener('hashchange', openVisit);
+
+// ---------- Sharing ----------
+
+const shareSheet = $('#share-sheet');
+const share = { albums: [], centre: 0, format: 'post', link: null, file: null, preview: '' };
+const APP_URL = location.origin + location.pathname.replace(/index\.html$/, '');
+
+function openShare() {
+  const queue = state.shelf === 'queue';
+  share.albums = sorted();
+  share.centre = Math.max(0, flow.center);
+  $('#share-title').textContent = queue ? 'Share your To listen list' : 'Share your wall';
+  $('#share-name').value = store.pref('shareName') || '';
+  $('#share-stars-row').hidden = queue || !share.albums.some((a) => a.rating);
+  $('#share-stars').checked = store.pref('shareStars') === '1';
+  $('#share-send-link').hidden = !navigator.share;
+  shareSheet.showModal();
+  refreshShare();
+}
+
+const shareName = () => cleanName($('#share-name').value);
+const shareStars = () => !$('#share-stars-row').hidden && $('#share-stars').checked;
+
+// The link and the picture are made ahead: browsers open the share menu only right after a tap.
+function refreshShare() {
+  const queue = state.shelf === 'queue';
+  share.link = writeLink(APP_URL, share.albums, { name: shareName(), stars: shareStars(), queue, country: src.COUNTRY });
+  const { shared, left } = share.link;
+  $('#share-link-note').textContent = shared.length
+    ? `Opens ${plural(shared.length, 'album')} on any phone or computer, with nothing to install.${left ? ` ${left} left out: a link holds up to 200 albums from Apple’s catalogue.` : ''}`
+    : 'None of these albums is in Apple’s catalogue, so a link can’t hold them.';
+  for (const id of ['#share-send-link', '#share-copy-link']) $(id).disabled = !shared.length;
+  drawPicture();
+}
+
+let pictureSeq = 0;
+async function drawPicture() {
+  const seq = ++pictureSeq;
+  const buttons = ['#share-send-picture', '#share-save-picture'].map($);
+  share.file = null;
+  buttons.forEach((b) => b.setAttribute('aria-disabled', 'true'));
+  const centre = share.albums[share.centre];
+  const words = describePicture({ name: shareName(), queue: state.shelf === 'queue', albums: share.albums, centre });
+  let blob = null;
+  try {
+    if (!centre.colors) centre.colors = await extractColors(centre.artwork);
+    blob = await toPng(await drawWall({
+      albums: share.albums, centre: share.centre, format: share.format, stars: shareStars(),
+      title: wallTitle(shareName(), state.shelf === 'queue'), subtitle: plural(share.albums.length, 'album'),
+      address: APP_URL.replace(/^https?:\/\/|\/$/g, ''),
+    }));
+  } catch { /* said below */ }
+  if (seq !== pictureSeq) return;
+  const img = $('#share-preview');
+  $('#share-drawing').hidden = Boolean(blob);
+  img.hidden = !blob;
+  if (!blob) { $('#share-drawing').textContent = 'This browser couldn’t draw the picture.'; return; }
+  URL.revokeObjectURL(share.preview);
+  share.preview = URL.createObjectURL(blob);
+  share.file = new File([blob], `Spinwall ${share.format} ${isoDate(Date.now())}.png`, { type: 'image/png' });
+  img.src = share.preview;
+  img.alt = words;
+  img.dataset.format = share.format;
+  $('#share-send-picture').hidden = !navigator.canShare?.({ files: [share.file] });
+  buttons.forEach((b) => b.setAttribute('aria-disabled', 'false'));
+}
+
+async function send(data) {
+  try {
+    await navigator.share(data);
+  } catch (err) {
+    if (err.name !== 'AbortError') toast('Couldn’t open the share menu. Copy or save it instead.'); // closing the menu is not a failure
+  }
+}
+
+async function copy(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    prompt('Copy this:', text); // no access to the clipboard: let the person copy it by hand
+  }
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+let shareTimer = 0;
+$('#share-name').addEventListener('input', () => {
+  store.pref('shareName', shareName());
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(refreshShare, 300);
+});
+$('#share-name').addEventListener('change', () => { clearTimeout(shareTimer); refreshShare(); });
+$('#share-stars').addEventListener('change', (e) => { store.pref('shareStars', e.target.checked ? '1' : '0'); refreshShare(); });
+$('#share-format').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-format]');
+  if (!b || b.dataset.format === share.format) return;
+  share.format = b.dataset.format;
+  $('#share-format').dataset.tab = share.format;
+  $('#share-format').querySelectorAll('[data-format]').forEach((o) => {
+    o.setAttribute('aria-checked', String(o === b));
+    o.tabIndex = o === b ? 0 : -1;
+  });
+  drawPicture();
+});
+arrowKeys($('#share-format'), '[data-format]', nextTab);
+$('#share-send-link').addEventListener('click', () => send({ title: wallTitle(shareName(), state.shelf === 'queue'), url: share.link.url }));
+$('#share-copy-link').addEventListener('click', () => copy(share.link.url, 'Link copied'));
+$('#share-copy-words').addEventListener('click', () => copy($('#share-preview').alt, 'Description copied'));
+$('#share-send-picture').addEventListener('click', () => share.file && send({ files: [share.file] }));
+$('#share-save-picture').addEventListener('click', () => { if (share.file) { download(share.file, share.file.name); toast('Picture saved'); } });
+$('#btn-share').addEventListener('click', openShare);
+
 // ---------- Adding albums ----------
 
-async function addAlbum(itunesId, { quiet = false, shelf = state.shelf } = {}) {
+async function addAlbum(itunesId, { quiet = false, shelf = state.shelf, country } = {}) {
   const existing = state.library.find((a) => a.itunesId === itunesId);
   if (existing) {
     // Adding to the wall an album from "To listen" means it has been heard.
@@ -571,7 +816,7 @@ async function addAlbum(itunesId, { quiet = false, shelf = state.shelf } = {}) {
     return true;
   }
   try {
-    const data = await src.lookupAlbum(itunesId);
+    const data = await src.lookupAlbum(itunesId, country);
     const album = { ...data, shelf, addedAt: new Date().toISOString(), rating: 0, note: '', listenedOn: '', blurb: null, blurbTried: false, colors: null };
     const stats = statsFor(album);
     album.listenedOn = isoDate(stats ? stats.last : Date.now());
@@ -936,12 +1181,7 @@ $('#sort-select').addEventListener('change', (e) => {
 
 $('#export-btn').addEventListener('click', () => {
   const data = { app: 'spinwall', version: 1, exportedAt: new Date().toISOString(), library: state.library, history: state.history };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `Spinwall backup ${isoDate(Date.now())}.json` });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `Spinwall backup ${isoDate(Date.now())}.json`);
 });
 
 $('#import-file').addEventListener('change', async (e) => {
@@ -966,7 +1206,8 @@ $('#import-file').addEventListener('change', async (e) => {
   saveLibrary();
   saveHistory();
   state.current = null;
-  refreshWall();
+  if (state.visit) $('#visit-leave').click();
+  else refreshWall();
   renderSettings();
   toast('Backup restored');
 });
@@ -1022,7 +1263,8 @@ async function init() {
   if (!state.history.lastfm.user) state.history.lastfm.user = store.pref('lastfmUser') || '';
   repairHistory();
   paint(null);
-  refreshWall(store.pref(`center.${state.shelf}`) || store.pref('center'));
+  if (readLink(location.hash)) openVisit();
+  else refreshWall(store.pref(`center.${state.shelf}`) || store.pref('center'));
   renderSettings();
   // Keep Last.fm plays current without asking, at most once an hour.
   if (state.history.lastfm.user && Date.now() - state.history.lastfm.syncedAt > 3600000) syncLastfm({ quiet: true });

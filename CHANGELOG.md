@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Share a wall with a link.** Whoever opens it flips through the covers, sees the stars if you added them, and keeps
+  the albums they want to hear. There is still no server: the list is written in the link, after the `#`. Notes, dates
+  and play counts are never in it. A visit does not touch the visitor's own wall.
+- **Share a wall as a picture**, for a post or a story, drawn in the browser, with a description to paste next to it.
 - **The whole app works from the keyboard and with a screen reader.**
   - Songs, *Apple Music* and *Spotify* on the back of a cover sat inside a list option, where screen readers do not
     show buttons. Each cover is now a button of its own, and turning it moves the focus to the side you see.

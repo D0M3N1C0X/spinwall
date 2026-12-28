@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  norm, trackKey, labelFrom, parseSpotify, aggregate, spotifyUrl, smartSearch, lookupAlbum,
+  norm, trackKey, labelFrom, parseSpotify, aggregate, spotifyUrl, smartSearch, lookupAlbum, lookupAlbums,
   clock, addNewPlays, repairKeys, wasMixedUp,
 } from '../js/sources.js';
 
@@ -178,4 +178,22 @@ test('lookupAlbum builds the album with tracks in disc order', async () => {
 test('lookupAlbum reports a missing album instead of returning nothing', async () => {
   fakeCatalogue({ song: { results: [] } });
   await assert.rejects(lookupAlbum(1), /Album not found/);
+});
+
+test('lookupAlbums asks once for many, keeps their order, and looks here for what is missing there', async () => {
+  const collection = (id) => ({ wrapperType: 'collection', collectionId: id, collectionName: `Album ${id}`, artistName: 'A', artworkUrl100: 'https://x/1/100x100bb.jpg' });
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const q = new URL(url).searchParams;
+    const ids = q.get('id').split(',').map(Number);
+    asked.push([q.get('country'), ids.length]);
+    const has = q.get('country') === 'xx' ? (id) => id > 3 : (id) => id !== 1;
+    return { ok: true, json: async () => ({ results: ids.filter(has).map(collection).reverse() }) };
+  };
+  const ids = Array.from({ length: 150 }, (_, i) => i + 1);
+  const found = await lookupAlbums(ids, 'xx');
+  assert.deepEqual(asked.map(([, n]) => n), [100, 50, 3]);
+  assert.deepEqual(found.map((a) => a.itunesId), ids.slice(1));
+  assert.equal(found[0].tracks, null);
+  assert.equal(found[0].artwork, 'https://x/1/600x600bb.jpg');
 });
