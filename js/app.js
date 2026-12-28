@@ -78,8 +78,16 @@ function update(album, patch) {
   saveLibrary();
 }
 
+// For screen readers. What is outside an open sheet is silent, so each sheet has its own place for messages.
+function say(text) {
+  const el = document.querySelector('dialog[open] [role="status"]') || $('#said');
+  el.textContent = '';
+  setTimeout(() => { el.textContent = text; }, 50); // emptied first, so the same message is read twice
+}
+
 let toastTimer = 0;
 function toast(text) {
+  say(text);
   const el = $('#toast');
   el.textContent = text;
   el.hidden = false;
@@ -89,6 +97,23 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
 }
+
+// In a group of tabs or stars only one button is a Tab stop, and the arrow keys move to the next.
+function arrowKeys(group, selector, choose) {
+  group.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step || !e.target.matches(selector)) return;
+    e.preventDefault();
+    const all = [...group.querySelectorAll(selector)];
+    const next = choose(all, all.indexOf(e.target), step);
+    next?.focus();
+  });
+}
+const nextTab = (all, i, step) => {
+  const tab = all[(i + step + all.length) % all.length];
+  tab.click();
+  return tab;
+};
 
 // ---------- Listening statistics ----------
 
@@ -217,6 +242,9 @@ function sorted() {
 function refreshWall(centerId = state.current?.id) {
   const queue = state.shelf === 'queue';
   const empty = onShelf(state.shelf).length === 0;
+  const focus = document.activeElement;
+  // What is about to be hidden, or rebuilt, can't keep the focus.
+  const orphan = $(empty ? '#info' : '#empty').contains(focus) || $('#stage').contains(focus);
   renderShelfSwitch();
   $('#empty h2').textContent = queue ? 'Nothing to listen to yet' : 'Your wall is empty';
   $('#empty p').textContent = queue
@@ -233,17 +261,22 @@ function refreshWall(centerId = state.current?.id) {
     player.stop(); // no album left on screen to stop it from
     flow.setItems([], null);
     paint(null);
+    if (orphan) $('#empty [data-action="add"]').focus();
     return;
   }
   $('#hint').hidden = Boolean(store.pref('hintSeen'));
   flow.setItems(sorted(), centerId);
+  if (orphan) flow.focus();
 }
 
 function renderShelfSwitch() {
   const sw = $('#shelf-switch');
   sw.dataset.tab = state.shelf;
   sw.querySelectorAll('[data-shelf]').forEach((b) => {
-    b.setAttribute('aria-selected', String(b.dataset.shelf === state.shelf));
+    const on = b.dataset.shelf === state.shelf;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on) $('#shelf').setAttribute('aria-labelledby', b.id);
     const n = onShelf(b.dataset.shelf).length;
     b.querySelector('.count').textContent = n ? String(n) : '';
   });
@@ -260,6 +293,7 @@ $('#shelf-switch').addEventListener('click', (e) => {
   const b = e.target.closest('[data-shelf]');
   if (b && b.dataset.shelf !== state.shelf) showShelf(b.dataset.shelf);
 });
+arrowKeys($('#shelf-switch'), '[data-shelf]', nextTab);
 
 let centerTimer = 0;
 let firstCenter = true;
@@ -272,8 +306,14 @@ function onCenter(i) {
   state.current = album;
   renderInfo(album);
   $('#position').textContent = `${i + 1} of ${flow.count}`;
-  document.querySelector('.nav-btn.prev').disabled = i === 0;
-  document.querySelector('.nav-btn.next').disabled = i === flow.count - 1;
+  for (const [side, end] of [['prev', i === 0], ['next', i === flow.count - 1]]) {
+    const btn = document.querySelector(`.nav-btn.${side}`);
+    if (document.activeElement === btn) {
+      if (end) flow.focus(); // the button is about to go
+      else say(`${album.title} by ${album.artist}, ${i + 1} of ${flow.count}`);
+    }
+    btn.disabled = end;
+  }
   clearTimeout(centerTimer);
   centerTimer = setTimeout(() => {
     backdropFor(album);
@@ -285,7 +325,6 @@ function onCenter(i) {
 function onFlip(flipped) {
   const btn = $('#i-flip');
   btn.textContent = flipped ? 'Show cover' : 'Show songs';
-  btn.setAttribute('aria-pressed', String(flipped));
   if (flipped) hideHint();
 }
 
@@ -306,15 +345,17 @@ function renderBack(el, album) {
       head = `<li class="disc">Disc ${disc}</li>`;
     }
     const isTop = stats?.top?.c > 1 && stats.top.key === src.trackKey(album.artist, t.title);
-    const inner = `<span class="n"><span class="num">${esc(t.n)}</span>${PLAY_ICON}${EQ}</span><span class="t">${esc(t.title)}</span><span class="d">${src.clock(t.ms)}</span>`;
+    const verb = t.preview ? '<span class="vh">Play a 30-second preview of </span>' : '';
+    const most = isTop ? '<span class="vh"> (your most played)</span>' : '';
+    const inner = `<span class="n" aria-hidden="true"><span class="num">${esc(t.n)}</span>${PLAY_ICON}${EQ}</span><span class="t">${verb}${esc(t.title)}${most}</span><span class="d">${src.clock(t.ms)}</span>`;
     const row = t.preview
-      ? `<button class="track-btn" type="button" data-play="${i}" aria-label="Play a 30-second preview of ${esc(t.title)}">${inner}</button>`
+      ? `<button class="track-btn" type="button" data-play="${i}">${inner}</button>`
       : `<div class="track-btn no-preview">${inner}</div>`;
     return `${head}<li class="track${isTop ? ' top' : ''}" data-i="${i}">${row}</li>`;
   }).join('');
   el.innerHTML = `
-    <button class="back-head" type="button" data-action="unflip" aria-label="Turn back to the cover">
-      <span class="back-titles"><strong>${esc(album.title)}</strong><span>${esc([songs(album), minutes(album)].filter(Boolean).join(' · '))}</span></span>
+    <button class="back-head" type="button" data-action="unflip">
+      <span class="back-titles"><span class="vh">Turn back to the cover of </span><strong>${esc(album.title)}</strong><span>${esc([songs(album), minutes(album)].filter(Boolean).join(' · '))}</span></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
     </button>
     <ol class="tracks" aria-label="Songs">${rows || '<li><span></span><span class="t">No song list available</span></li>'}</ol>
@@ -388,6 +429,7 @@ function renderStars(rating = 0) {
     const n = Number(b.dataset.star);
     b.classList.toggle('on', n <= rating);
     b.setAttribute('aria-checked', String(n === rating));
+    b.tabIndex = n === (rating || 1) ? 0 : -1;
   });
 }
 
@@ -467,12 +509,22 @@ starsEl.addEventListener('click', (e) => {
   const n = Number(b.dataset.star);
   update(album, { rating: album.rating === n ? 0 : n });
   renderStars(album.rating);
+  if (!album.rating) say('Rating removed');
+});
+arrowKeys(starsEl, '[data-star]', (all, i, step) => {
+  const album = state.current;
+  if (!album) return null;
+  const rating = Math.min(5, Math.max(1, (album.rating || 0) + step));
+  update(album, { rating });
+  renderStars(rating);
+  return all[rating - 1];
 });
 $('#i-date').addEventListener('change', (e) => state.current && update(state.current, { listenedOn: e.target.value }));
 $('#i-note').addEventListener('input', (e) => state.current && update(state.current, { note: e.target.value }));
-$('#i-flip').addEventListener('click', () => {
+$('#i-flip').addEventListener('click', (e) => {
   flow.toggleFlip();
-  $('#wall').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (flow.flipped && e.detail === 0) flow.focus(); // pressed from the keyboard: go to the songs, which come earlier on the page
+  $('#wall').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 });
 $('#i-remove').addEventListener('click', () => {
   const album = state.current;
@@ -586,12 +638,19 @@ function openAdd(tab = 'search') {
 function selectTab(tab) {
   const recent = tab === 'recent';
   $('#add-sheet .segmented').dataset.tab = tab;
-  $('#tab-search').setAttribute('aria-selected', String(!recent));
-  $('#tab-recent').setAttribute('aria-selected', String(recent));
+  for (const [id, on] of [['#tab-search', !recent], ['#tab-recent', recent]]) {
+    $(id).setAttribute('aria-selected', String(on));
+    $(id).tabIndex = on ? 0 : -1;
+  }
   $('#pane-search').hidden = recent;
   $('#pane-recent').hidden = !recent;
   if (recent) renderRecent();
 }
+arrowKeys($('#add-sheet .segmented'), '[role="tab"]', (all, i, step) => {
+  const tab = all[(i + step + all.length) % all.length];
+  selectTab(tab.id === 'tab-recent' ? 'recent' : 'search'); // unlike a click, leaves the focus on the tab
+  return tab;
+});
 $('#tab-search').addEventListener('click', () => openAdd('search'));
 $('#tab-recent').addEventListener('click', () => selectTab('recent'));
 
@@ -610,9 +669,9 @@ function addButtonState(itunesId, title) {
   const existing = state.library.find((a) => a.itunesId === itunesId);
   if (!existing) return { label: 'Add', done: false, aria: `Add ${title}` };
   const where = shelfOf(existing);
-  if (where === state.shelf) return { label: 'Added', done: true, aria: `${title} is already here` };
-  if (where === 'queue') return { label: 'Move to wall', done: false, aria: `Move ${title} from To listen to your wall` };
-  return { label: 'On your wall', done: true, aria: `${title} is already on your wall` };
+  if (where === state.shelf) return { label: 'Added', done: true, aria: `Added: ${title}` };
+  if (where === 'queue') return { label: 'Move to wall', done: false, aria: `Move to wall: ${title}` };
+  return { label: 'On your wall', done: true, aria: `On your wall: ${title}` };
 }
 
 async function runSearch() {
@@ -623,30 +682,41 @@ async function runSearch() {
   try {
     const list = await src.smartSearch(term);
     if (seq !== searchSeq) return;
+    say(list.length ? `${plural(list.length, 'album')} found` : 'No albums found');
     searchResults.innerHTML = list.length
       ? list.map((r) => {
         const { label, done, aria } = addButtonState(r.itunesId, r.title);
         return `<li class="row">
           <img src="${esc(r.thumb)}" alt="" loading="lazy">
           <div class="txt"><strong>${esc(r.title)}</strong><span>${esc([r.artist, r.year].filter(Boolean).join(' · '))}</span></div>
-          <button class="pill-btn add-btn${done ? ' done' : ''}" type="button" data-add="${r.itunesId}" ${done ? 'disabled' : ''} aria-label="${esc(aria)}">${label}</button>
+          <button class="pill-btn add-btn${done ? ' done' : ''}" type="button" data-add="${r.itunesId}" data-title="${esc(r.title)}" ${done ? 'aria-disabled="true"' : ''} aria-label="${esc(aria)}">${label}</button>
         </li>`;
       }).join('')
       : message('No albums found', 'Check the spelling, or try the artist’s name.');
   } catch {
-    if (seq === searchSeq) searchResults.innerHTML = message('Can’t search right now', 'Check your internet connection and try again.');
+    if (seq !== searchSeq) return;
+    say('Can’t search right now. Check your internet connection and try again.');
+    searchResults.innerHTML = message('Can’t search right now', 'Check your internet connection and try again.');
   }
 }
 
+// `aria-disabled`, not `disabled`: a disabled button would drop the keyboard focus out of the list.
+function setAddButton(b, { label, done, aria }) {
+  b.textContent = label;
+  b.classList.toggle('done', done);
+  b.setAttribute('aria-disabled', String(done || label === 'Adding…'));
+  b.setAttribute('aria-label', aria);
+}
+const isOff = (b) => b.getAttribute('aria-disabled') === 'true';
+
 searchResults.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-add]');
-  if (!b) return;
-  b.disabled = true;
-  b.textContent = 'Adding…';
-  const ok = await addAlbum(Number(b.dataset.add));
-  b.textContent = ok ? 'Added' : 'Add';
-  b.classList.toggle('done', ok);
-  b.disabled = ok;
+  if (!b || isOff(b)) return;
+  const id = Number(b.dataset.add);
+  const { title } = b.dataset;
+  setAddButton(b, { label: 'Adding…', done: false, aria: `Adding… ${title}` });
+  await addAlbum(id);
+  setAddButton(b, addButtonState(id, title));
 });
 
 // Recently played: albums from the imported history, most recent first.
@@ -694,7 +764,7 @@ function renderRecent() {
   recentResults.innerHTML = suggestions.length
     ? suggestions.map((s, i) => `<li class="row">${NOTE_ICON}
         <div class="txt"><strong>${esc(s.album)}</strong><span>${esc(s.artist)} · ${plural(s.plays, 'play')} · ${relative(s.last)}</span></div>
-        <button class="pill-btn add-btn${s.added ? ' done' : ''}" type="button" data-suggest="${i}" ${s.added ? 'disabled' : ''} aria-label="${s.added ? `${esc(s.album)} is on your wall` : `${s.queued ? 'Move' : 'Add'} ${esc(s.album)}`}">${s.added ? 'Added' : s.queued ? 'Move to wall' : 'Add'}</button>
+        <button class="pill-btn add-btn${s.added ? ' done' : ''}" type="button" data-suggest="${i}" ${s.added ? 'aria-disabled="true"' : ''} aria-label="${s.added ? 'Added:' : s.queued ? 'Move to wall:' : 'Add'} ${esc(s.album)}">${s.added ? 'Added' : s.queued ? 'Move to wall' : 'Add'}</button>
       </li>`).join('')
     : message('Finding your albums…', 'This takes a moment the first time.');
   resolveMissingAlbums();
@@ -702,10 +772,9 @@ function renderRecent() {
 
 recentResults.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-suggest]');
-  if (!b) return;
+  if (!b || isOff(b)) return;
   const s = suggestions[Number(b.dataset.suggest)];
-  b.disabled = true;
-  b.textContent = 'Adding…';
+  setAddButton(b, { label: 'Adding…', done: false, aria: `Adding… ${s.album}` });
   let hit = null;
   try { hit = await src.findAlbum(s.artist, s.album); } catch { /* handled below */ }
   if (!hit) {
@@ -716,9 +785,7 @@ recentResults.addEventListener('click', async (e) => {
     return;
   }
   const ok = await addAlbum(hit.itunesId);
-  b.textContent = ok ? 'Added' : 'Add';
-  b.classList.toggle('done', ok);
-  b.disabled = ok;
+  setAddButton(b, { label: ok ? 'Added' : 'Add', done: ok, aria: `${ok ? 'Added:' : 'Add'} ${s.album}` });
 });
 
 // The shorter Spotify file has no album names, so recent songs are looked up
@@ -921,6 +988,8 @@ document.addEventListener('pointerdown', followLight, { passive: true });
 document.querySelectorAll('dialog').forEach((d) => {
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   d.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => d.close()));
+  // The focus returns to the button that opened the sheet, unless that button has gone meanwhile.
+  d.addEventListener('close', () => { if (document.activeElement === document.body || d.contains(document.activeElement)) flow.focus(); });
 });
 
 $('#btn-add').addEventListener('click', () => openAdd(state.shelf === 'wall' && hasHistory() ? 'recent' : 'search'));

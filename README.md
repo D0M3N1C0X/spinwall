@@ -4,8 +4,8 @@
 
 # Spinwall
 
-> **Status: prototype.** The web app works and is online; 22 offline tests run on each change. The native iOS app is
-> unfinished, and Last.fm sync is off until a key is set. Last checked: 23 December 2026.
+> **Status: prototype.** The web app works and is online; 22 offline tests and 15 browser checks run on each change. The native iOS app is
+> unfinished, and Last.fm sync is off until a key is set. Last checked: 28 December 2026.
 
 [![tests](https://github.com/D0M3N1C0X/spinwall/actions/workflows/test.yml/badge.svg)](https://github.com/D0M3N1C0X/spinwall/actions/workflows/test.yml)
 [![CodeQL](https://github.com/D0M3N1C0X/spinwall/actions/workflows/codeql.yml/badge.svg)](https://github.com/D0M3N1C0X/spinwall/actions/workflows/codeql.yml)
@@ -35,6 +35,8 @@ browser and installs to the Home Screen. No build step and no dependencies: plai
 - **About this album**: two or three sentences from Wikipedia.
 - **Add albums** by searching the catalogue, or from *Recently played* in your history.
 - **Backup**: save the wall to a file and open it on another device.
+- **Keyboard and screen readers**: arrow keys browse, Enter turns the cover, Escape turns it back. Checked in Chromium with
+  axe and the browser's accessibility tree; not yet tried with VoiceOver on a real device.
 
 ## Where your wall lives
 
@@ -75,6 +77,7 @@ js/preview.js         30-second previews and lock-screen controls
 js/config.js          Last.fm key
 sw.js                 offline cache
 tests/                offline checks for js/sources.js and js/backup.js
+tests/browser/        the app in a real browser: keyboard, focus, accessibility
 ```
 
 ## Tests
@@ -82,6 +85,9 @@ tests/                offline checks for js/sources.js and js/backup.js
 `node --test` (Node 22, no install) checks the parts that decide what you see: title matching, the label from the
 copyright line, both kinds of Spotify history file, play counts, and search ranking with Apple's catalogue replaced by
 canned answers, so the tests need no network. A second file checks what a restored backup may bring in. They run on every push in GitHub Actions.
+
+`tests/browser/` opens the app in Chromium with invented albums and checks the keyboard, the focus and what a screen
+reader finds. It needs Playwright and axe-core, which the app itself does not use: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Native app (`ios/`)
 

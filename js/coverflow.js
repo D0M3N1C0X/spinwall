@@ -2,6 +2,11 @@
 // The centred cover faces you; the others turn away on either side.
 // Drag, swipe, trackpad, arrow keys and taps all move `pos`, which glides
 // to the nearest whole cover.
+//
+// The front of every cover is a real button, so assistive technology can find
+// and press it. Only the centred one is a Tab stop; the arrow keys move the
+// focus along with the wall. The face turned away is `inert`: it can't be
+// reached by keyboard or read out while nobody can see it.
 
 const VISIBLE = 7; // covers drawn on each side of the centre
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -20,6 +25,7 @@ export class CoverFlow {
     this.flipped = false;
     this.raf = 0;
     this.drag = null;
+    this.dragged = false;
     this.g = { gap: 200, spacing: 60, angle: 64, depth: 180, dragUnit: 130 };
     this._bind();
     new ResizeObserver(() => { this._measure(); this._layout(); }).observe(stage);
@@ -47,12 +53,32 @@ export class CoverFlow {
 
   // Refresh the back of the centred cover (e.g. once its play counts change).
   refreshBack() {
-    if (this.flipped) this.cb.renderBack(this.els[this.center].querySelector('.back'), this.items[this.center]);
+    if (!this.flipped) return;
+    const back = this._back();
+    const had = back.contains(document.activeElement) && document.activeElement;
+    const { play } = had?.dataset || {};
+    const scroll = back.querySelector('.tracks')?.scrollTop || 0;
+    this.cb.renderBack(back, this.items[this.center]);
+    back.querySelector('.tracks')?.scrollTo(0, scroll);
+    // The old buttons are gone: give the focus back to the same place.
+    if (had) (play && back.querySelector(`[data-play="${play}"]`) || back.querySelector('button'))?.focus({ preventScroll: true });
+  }
+
+  // Moves the keyboard focus to the centred cover, on the face that shows.
+  focus() {
+    const el = this.els[this.center];
+    if (el) (this.flipped ? this._back().querySelector('button') : this._front(this.center)).focus({ preventScroll: true });
   }
 
   goTo(i, { instant = false } = {}) {
     if (!this.count) return;
+    const focused = this.stage.contains(document.activeElement);
     this.target = clamp(Math.round(i), 0, this.count - 1);
+    if (focused && this.target !== this.center) {
+      if (this.flipped) this.toggleFlip(false);
+      this.els[this.target].style.visibility = 'visible'; // a far cover isn't drawn yet, and can't take the focus hidden
+      this._front(this.target).focus({ preventScroll: true });
+    }
     if (instant || reduceMotion.matches) {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
@@ -72,37 +98,44 @@ export class CoverFlow {
     const flip = force ?? !this.flipped;
     if (flip === this.flipped) return;
     const el = this.els[this.center];
-    if (flip) this.cb.renderBack(el.querySelector('.back'), this.items[this.center]);
+    const focused = el.contains(document.activeElement);
+    if (flip) this.cb.renderBack(this._back(), this.items[this.center]);
     this.flipped = flip;
     el.classList.toggle('flipped', flip);
+    this._front(this.center).inert = flip;
+    this._back().inert = !flip;
+    if (focused) this.focus();
     this.cb.onFlip(flip);
   }
 
   // ---------- internals ----------
 
+  _front(i) { return this.els[i].querySelector('.front'); }
+  _back() { return this.els[this.center].querySelector('.back'); }
+
   _make(album, i) {
     const el = document.createElement('div');
     el.className = 'cover';
-    el.id = `cover-${i}`;
     el.dataset.index = String(i);
-    el.setAttribute('role', 'option');
-    el.setAttribute('aria-selected', 'false');
-    el.setAttribute('aria-label', `${album.title} by ${album.artist}`);
     const card = document.createElement('div');
     card.className = 'card';
-    const front = document.createElement('div');
+    const front = document.createElement('button');
+    front.type = 'button';
     front.className = 'face front';
+    front.tabIndex = -1;
+    front.setAttribute('aria-label', `${album.title} by ${album.artist}, ${i + 1} of ${this.items.length}`);
     const img = document.createElement('img');
     img.alt = '';
     img.draggable = false;
     img.decoding = 'async';
     img.crossOrigin = 'anonymous';
     img.src = album.artwork;
-    const shade = document.createElement('div');
+    const shade = document.createElement('span');
     shade.className = 'shade';
     front.append(img, shade);
     const back = document.createElement('div');
     back.className = 'face back';
+    back.inert = true;
     card.append(front, back);
     el.append(card);
     return el;
@@ -126,7 +159,9 @@ export class CoverFlow {
       const d = i - this.pos;
       const ad = Math.abs(d);
       if (ad > VISIBLE) {
-        if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden';
+        const seen = i === this.target ? 'visible' : 'hidden'; // the one it is gliding to may hold the focus
+        if (el.style.visibility !== seen) el.style.visibility = seen;
+        el.style.opacity = '0';
         continue;
       }
       el.style.visibility = 'visible';
@@ -167,11 +202,14 @@ export class CoverFlow {
     if (c === this.center || !this.count) return;
     if (this.flipped) this.toggleFlip(false);
     this.els[this.center]?.classList.remove('center');
-    this.els[this.center]?.setAttribute('aria-selected', 'false');
+    if (this.els[this.center]) {
+      this._front(this.center).tabIndex = -1;
+      this._front(this.center).removeAttribute('aria-current');
+    }
     this.center = c;
     this.els[c].classList.add('center');
-    this.els[c].setAttribute('aria-selected', 'true');
-    this.stage.setAttribute('aria-activedescendant', this.els[c].id);
+    this._front(c).tabIndex = 0;
+    this._front(c).setAttribute('aria-current', 'true');
     this.cb.onCenter(c);
   }
 
@@ -184,12 +222,13 @@ export class CoverFlow {
     const stage = this.stage;
 
     stage.addEventListener('pointerdown', (e) => {
+      this.dragged = false;
       if (e.button !== 0 || !this.count) return;
       if (e.target.closest('.back')) return; // the track list scrolls and its links work normally
       this._stop();
       this.drag = {
         id: e.pointerId, x0: e.clientX, y0: e.clientY, pos0: this.pos,
-        moved: false, target: e.target, samples: [{ t: e.timeStamp, x: e.clientX }],
+        moved: false, samples: [{ t: e.timeStamp, x: e.clientX }],
       };
     });
 
@@ -201,7 +240,7 @@ export class CoverFlow {
       if (!d.moved) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { this.drag = null; this.goTo(this.pos); return; }
         if (Math.abs(dx) < 6) return;
-        d.moved = true;
+        d.moved = this.dragged = true;
         stage.setPointerCapture(d.id);
         this.toggleFlip(false);
       }
@@ -216,18 +255,7 @@ export class CoverFlow {
       const d = this.drag;
       if (!d || e.pointerId !== d.id) return;
       this.drag = null;
-      if (!d.moved) {
-        const el = d.target.closest?.('.cover');
-        if (!el) { this.goTo(this.pos); return; }
-        const i = Number(el.dataset.index);
-        if (i === this.center && Math.abs(this.pos - i) < 0.08) {
-          this.goTo(i, { instant: true });
-          this.toggleFlip();
-        } else {
-          this.goTo(i);
-        }
-        return;
-      }
+      if (!d.moved) { this.goTo(this.pos); return; } // a tap: the click that follows says on what
       const first = d.samples[0];
       const lastS = d.samples[d.samples.length - 1];
       const dt = Math.max(lastS.t - first.t, 1);
@@ -239,6 +267,20 @@ export class CoverFlow {
       if (!this.drag || e.pointerId !== this.drag.id) return;
       this.drag = null;
       this.goTo(this.pos);
+    });
+
+    // Taps, Enter and Space on a cover, and presses made by a screen reader, all arrive as a click.
+    stage.addEventListener('click', (e) => {
+      const front = e.target.closest('.front');
+      const pressed = e.detail === 0; // not a pointer: the cover in focus is meant, even mid-glide
+      if (!front || (this.dragged && !pressed)) return;
+      const i = Number(front.closest('.cover').dataset.index);
+      if (i === this.target && (pressed || Math.abs(this.pos - i) < 0.08)) {
+        this.goTo(i, { instant: true });
+        this.toggleFlip();
+      } else {
+        this.goTo(i);
+      }
     });
 
     // Trackpad and Shift + mouse wheel scroll sideways through the covers.
@@ -265,11 +307,11 @@ export class CoverFlow {
         ArrowLeft: () => this.prev(),
         Home: () => this.goTo(0),
         End: () => this.goTo(this.count - 1),
-        Enter: () => this.toggleFlip(),
-        ' ': () => this.toggleFlip(),
         Escape: () => this.toggleFlip(false),
       };
-      if (e.target !== stage || !keys[e.key]) return;
+      if (!keys[e.key] || e.altKey || e.ctrlKey || e.metaKey) return;
+      // On the back, the arrows and Home/End belong to the song list.
+      if (e.target.closest('.back') && e.key !== 'Escape') return;
       e.preventDefault();
       keys[e.key]();
     });

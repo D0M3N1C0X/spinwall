@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The whole app works from the keyboard and with a screen reader.**
+  - Songs, *Apple Music* and *Spotify* on the back of a cover sat inside a list option, where screen readers do not
+    show buttons. Each cover is now a button of its own, and turning it moves the focus to the side you see.
+  - Buttons on the side turned away could still be reached with Tab. They no longer can. Escape turns the cover back.
+  - *Import file* and *Open* (a backup) could not be reached without a mouse. *Add album* had no name on phones.
+  - Stars and lists follow the arrow keys, the focus is kept when a button or an album goes away, and messages are
+    read out also while a sheet is open.
 - **Songs and artists in other alphabets are counted one by one.** Cyrillic, Japanese, Korean and similar titles were all
   treated as the same song. Counts already mixed up are removed when the app opens, and it asks to import the Spotify
   files again.
