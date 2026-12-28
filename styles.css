@@ -525,6 +525,50 @@ button.track-btn:hover .ic-play { opacity: 1; color: var(--text); }
 .queue-box .meta { margin: 0; }
 @media (max-width: 420px) { .queue-box .pill-btn { flex: 1; } }
 
+/* Someone else's wall */
+.visit {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 18px;
+  margin: 8px auto 0; padding: 0 20px; text-align: center;
+}
+.visit h2 { margin: 0; font-family: var(--font-display); font-size: 24px; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.visit h2:focus { outline: none; }
+.visit p { margin: 2px 0 0; color: var(--text-2); font-size: 15px; }
+.info[data-shelf="visit"] .mine, .info[data-shelf="visit"] #i-remove { display: none; }
+.info[data-shelf="visit"] .info-grid { grid-template-columns: 1fr; padding-bottom: 12px; }
+.tracks .no-songs { padding: 14px; color: var(--text-2); }
+
+/* Share sheet: the picture beside the choices, or above them on a phone */
+.share-body { display: grid; gap: 4px 24px; }
+.share-picture { display: grid; place-items: center; min-height: 250px; }
+.share-picture img { display: block; width: auto; height: 250px; max-width: 100%; border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.3); }
+.share-side .segmented { width: 200px; margin: 12px auto 4px; }
+.share-main .row-buttons { flex-wrap: wrap; }
+.share-main .group-title, .share-main .group-note { margin-inline: 0; }
+.share-main .group-title { margin-top: 16px; }
+.share-name input { width: min(220px, 60%); }
+.share-privacy { margin-top: 16px; }
+.segmented[data-tab="story"] .seg-thumb { transform: translateX(100%); }
+.segmented button[aria-checked="true"] { color: #fff; }
+@media (min-width: 700px) {
+  #share-sheet { width: min(760px, 100vw); }
+  .share-body { grid-template-columns: 270px 1fr; }
+  .share-picture { min-height: 338px; }
+  .share-picture img { height: auto; max-height: 420px; }
+}
+
+.switch {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; margin: 0;
+  width: 52px; height: 32px; border-radius: 16px; background: rgba(255, 255, 255, 0.16); cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); transition: background 0.25s ease;
+}
+.field .switch { min-height: 0; padding: 0; border-radius: 16px; }
+.switch::after {
+  content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; transition: transform 0.35s var(--spring);
+}
+.field .switch:checked { background: #248a3d; }
+.switch:checked::after { transform: translateX(20px); }
+
 .search-field { background: rgba(255, 255, 255, 0.07); --lg-drop: none; border-radius: 14px; }
 .toast { background: rgba(255, 255, 255, 0.12); }
 
@@ -553,7 +597,7 @@ button.track-btn:hover .ic-play { opacity: 1; color: var(--text); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card { transition: none; }
+  .card, .switch, .switch::after { transition: none; }
   .eq i { animation: none; transform: scaleY(0.7); }
   #backdrop .layer { transition: none; }
   .sheet[open], .toast { animation: none; }

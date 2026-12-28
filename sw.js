@@ -1,11 +1,11 @@
 // Offline support. The app's own files are fetched fresh when online and
 // served from the cache when not; album covers are cached once and kept.
 
-const SHELL = 'spinwall-shell-v7';
+const SHELL = 'spinwall-shell-v8';
 const COVERS = 'spinwall-covers-v1';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/backup.js', 'js/coverflow.js', 'js/preview.js', 'js/sources.js', 'js/store.js', 'js/config.js',
+  'js/app.js', 'js/backup.js', 'js/coverflow.js', 'js/picture.js', 'js/preview.js', 'js/share.js', 'js/sources.js', 'js/store.js', 'js/config.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
