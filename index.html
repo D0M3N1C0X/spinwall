@@ -29,20 +29,21 @@
       <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings">
         <svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.96 4.37L10.3 1.84H13.7L14.04 4.37A7.9 7.9 0 0 1 15.95 5.16L17.98 3.61L20.39 6.02L18.84 8.05A7.9 7.9 0 0 1 19.63 9.96L22.16 10.3V13.7L19.63 14.04A7.9 7.9 0 0 1 18.84 15.95L20.39 17.98L17.98 20.39L15.95 18.84A7.9 7.9 0 0 1 14.04 19.63L13.7 22.16H10.3L9.96 19.63A7.9 7.9 0 0 1 8.05 18.84L6.02 20.39L3.61 17.98L5.16 15.95A7.9 7.9 0 0 1 4.37 14.04L1.84 13.7V10.3L4.37 9.96A7.9 7.9 0 0 1 5.16 8.05L3.61 6.02L6.02 3.61L8.05 5.16A7.9 7.9 0 0 1 9.96 4.37Z"/><circle cx="12" cy="12" r="3.3"/></svg>
       </button>
-      <button id="btn-add" class="pill-btn" type="button">
+      <button id="btn-add" class="pill-btn" type="button" aria-label="Add album">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         <span>Add album</span>
       </button>
     </div>
   </header>
 
-  <div id="shelf-switch" class="segmented shelf-switch" role="tablist" aria-label="Which list to show" data-tab="wall">
-    <span class="seg-thumb" aria-hidden="true"></span>
-    <button role="tab" type="button" data-shelf="wall" aria-selected="true">My wall <span class="count"></span></button>
-    <button role="tab" type="button" data-shelf="queue" aria-selected="false">To listen <span class="count"></span></button>
-  </div>
-
   <main>
+    <div id="shelf-switch" class="segmented shelf-switch" role="tablist" aria-label="Which list to show" data-tab="wall">
+      <span class="seg-thumb" aria-hidden="true"></span>
+      <button id="tab-wall" role="tab" type="button" data-shelf="wall" aria-selected="true" aria-controls="shelf">My wall <span class="count"></span></button>
+      <button id="tab-queue" role="tab" type="button" data-shelf="queue" aria-selected="false" aria-controls="shelf" tabindex="-1">To listen <span class="count"></span></button>
+    </div>
+
+    <div id="shelf" role="tabpanel" aria-labelledby="tab-wall">
     <section id="empty" class="empty" hidden>
       <div class="empty-art" aria-hidden="true"><span></span><span></span><span></span></div>
       <h2>Your wall is empty</h2>
@@ -52,7 +53,7 @@
     </section>
 
     <section id="wall" class="wall" hidden aria-label="Your albums">
-      <div id="stage" class="stage" tabindex="0" role="listbox" aria-label="Albums. Use the left and right arrow keys to browse, Enter to turn the cover over." aria-orientation="horizontal"></div>
+      <div id="stage" class="stage" role="group" aria-label="Albums. Use the left and right arrow keys to browse, Enter to turn the cover over."></div>
       <button class="nav-btn prev" type="button" data-action="prev" aria-label="Previous album">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
@@ -69,7 +70,7 @@
         <span class="np-label">Preview</span>
         <span class="np-icon" aria-hidden="true"></span>
       </button>
-      <p id="position" class="position" aria-live="polite"></p>
+      <p id="position" class="position"></p>
     </div>
 
     <section id="info" class="info glass" hidden aria-labelledby="i-title">
@@ -79,7 +80,7 @@
           <p id="i-artist" class="artist"></p>
           <p id="i-meta" class="meta"></p>
         </div>
-        <button id="i-flip" class="pill-btn ghost" type="button" aria-pressed="false">Show songs</button>
+        <button id="i-flip" class="pill-btn ghost" type="button">Show songs</button>
       </div>
 
       <div id="i-queue" class="queue-box" hidden>
@@ -107,6 +108,7 @@
 
       <button id="i-remove" class="text-btn danger" type="button">Remove from wall</button>
     </section>
+    </div>
   </main>
 
   <!-- Add album -->
@@ -118,18 +120,19 @@
     <div class="segmented" role="tablist" aria-label="How to find albums" data-tab="search">
       <span class="seg-thumb" aria-hidden="true"></span>
       <button id="tab-search" role="tab" type="button" aria-selected="true" aria-controls="pane-search">Search</button>
-      <button id="tab-recent" role="tab" type="button" aria-selected="false" aria-controls="pane-recent">Recently played</button>
+      <button id="tab-recent" role="tab" type="button" aria-selected="false" aria-controls="pane-recent" tabindex="-1">Recently played</button>
     </div>
     <div id="pane-search" class="pane" role="tabpanel" aria-labelledby="tab-search">
       <label class="search-field">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
         <input id="search-input" type="search" placeholder="Album or artist" aria-label="Search for an album or artist" autocomplete="off" enterkeyhint="search">
       </label>
-      <ul id="search-results" class="result-list" aria-live="polite"></ul>
+      <ul id="search-results" class="result-list"></ul>
     </div>
     <div id="pane-recent" class="pane" role="tabpanel" aria-labelledby="tab-recent" hidden>
-      <ul id="recent-results" class="result-list" aria-live="polite"></ul>
+      <ul id="recent-results" class="result-list"></ul>
     </div>
+    <p class="vh" role="status"></p>
   </dialog>
 
   <!-- Settings -->
@@ -148,8 +151,8 @@
             <strong>Spotify</strong>
             <span id="spotify-status">Not imported yet</span>
           </div>
-          <label class="pill-btn small" for="spotify-file">Import file</label>
-          <input id="spotify-file" type="file" accept=".json,application/json" multiple hidden>
+          <label class="pill-btn small" for="spotify-file" aria-hidden="true">Import file</label>
+          <input id="spotify-file" type="file" accept=".json,application/json" multiple class="vh" aria-label="Import file: Spotify history">
         </div>
         <details class="howto">
           <summary>How do I get my Spotify file?</summary>
@@ -197,9 +200,9 @@
             <span>Your wall lives only in this browser. Save it to a file to keep it safe or move it to another device.</span>
           </div>
           <div class="row-buttons">
-            <button id="export-btn" class="pill-btn small ghost" type="button">Save</button>
-            <label class="pill-btn small ghost" for="import-file">Open</label>
-            <input id="import-file" type="file" accept=".json,application/json" hidden>
+            <button id="export-btn" class="pill-btn small ghost" type="button" aria-label="Save a backup">Save</button>
+            <label class="pill-btn small ghost" for="import-file" aria-hidden="true">Open</label>
+            <input id="import-file" type="file" accept=".json,application/json" class="vh" aria-label="Open a backup">
           </div>
         </div>
       </section>
@@ -209,9 +212,11 @@
         <p class="group-note">Your wall, notes and history stay in this browser: clearing its website data deletes them. Album details come from Apple’s public catalogue and descriptions from Wikipedia, which receive the names you look up.</p>
       </section>
     </div>
+    <p class="vh" role="status"></p>
   </dialog>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="toast" class="toast" aria-hidden="true" hidden></div>
+  <p id="said" class="vh" role="status"></p>
 
   <script type="module" src="js/app.js"></script>
 </body>

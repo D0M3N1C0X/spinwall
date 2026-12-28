@@ -17,3 +17,15 @@ jobs:
         with:
           node-version: 22
       - run: node --test
+
+  # The app in a real browser: keyboard, focus, screen reader tree, axe. The two tools are for the check only.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/browser/*.mjs
