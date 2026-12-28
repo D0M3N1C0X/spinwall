@@ -143,6 +143,8 @@ test('mouse: tap a side cover, tap to turn, drag to browse', async (t) => {
   await page.mouse.up();
   assert.notEqual(await centred(page), 'Salt Hours');
   assert.equal(await page.locator('.cover.flipped').count(), 0);
+  await page.keyboard.press('Enter'); // straight after a drag
+  assert.equal(await page.locator('.cover.flipped').count(), 1);
 });
 
 test('touch: tap to turn the cover, tap a song, turn it back', async (t) => {

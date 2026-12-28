@@ -272,9 +272,9 @@ export class CoverFlow {
     // Taps, Enter and Space on a cover, and presses made by a screen reader, all arrive as a click.
     stage.addEventListener('click', (e) => {
       const front = e.target.closest('.front');
-      if (!front || this.dragged) return;
-      const i = Number(front.closest('.cover').dataset.index);
       const pressed = e.detail === 0; // not a pointer: the cover in focus is meant, even mid-glide
+      if (!front || (this.dragged && !pressed)) return;
+      const i = Number(front.closest('.cover').dataset.index);
       if (i === this.target && (pressed || Math.abs(this.pos - i) < 0.08)) {
         this.goTo(i, { instant: true });
         this.toggleFlip();
