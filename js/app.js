@@ -635,8 +635,8 @@ async function openVisit() {
   } catch { /* said below */ }
   if (seq !== visitSeq) return;
   if (!albums.length) {
-    renderVisit(title, 'Couldn’t load the albums. Check your internet connection.', { retry: true });
-    say('Couldn’t load the albums. Check your internet connection.');
+    renderVisit(title, 'Couldn’t load the albums. Check your internet connection, or try again in a minute.', { retry: true });
+    say('Couldn’t load the albums. Check your internet connection, or try again in a minute.');
     return;
   }
   state.visit.albums = albums.map((a) => ({ ...a, country, theirs: ratings[ids.indexOf(a.itunesId)], rating: 0, blurb: null, blurbTried: false, colors: null }));
