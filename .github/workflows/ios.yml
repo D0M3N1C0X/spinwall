@@ -28,6 +28,7 @@ jobs:
         run: swift run --package-path ios kit-check
 
       - name: Build
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -version
           iphone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')

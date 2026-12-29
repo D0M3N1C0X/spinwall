@@ -1,4 +1,4 @@
-// swift-tools-version:5.8
+// swift-tools-version:5.9
 // SpinwallKit: everything the iPhone app does that is not a screen. Data, catalogue, listening
 //              history, shared links, previews. Mirrors the files in ../js.
 // kit-check:   tests SpinwallKit without Xcode (`swift run kit-check`, or ./check.sh on an older Mac).
