@@ -1,0 +1,67 @@
+name: iPhone app
+
+# Builds the native app with a real Xcode, checks its engine, and uses it on a simulated iPhone.
+# Nothing is signed or published.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the engine
+        run: swift run --package-path ios kit-check
+
+      - name: Build
+        run: |
+          xcodebuild -version
+          iphone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
+          echo "IPHONE=$iphone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$iphone"
+          xcodebuild build-for-testing -project ios/App/Spinwall.xcodeproj -scheme Spinwall \
+            -destination "id=$iphone" -derivedDataPath "$RUNNER_TEMP/xcode" -quiet CODE_SIGNING_ALLOWED=NO
+
+      - name: Use the app on a simulated iPhone
+        run: |
+          xcodebuild test-without-building -project ios/App/Spinwall.xcodeproj -scheme Spinwall \
+            -destination "id=$IPHONE" -derivedDataPath "$RUNNER_TEMP/xcode" -resultBundlePath "$RUNNER_TEMP/result.xcresult"
+
+      - name: Build as it would be released
+        run: |
+          xcodebuild build -project ios/App/Spinwall.xcodeproj -scheme Spinwall -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/release" -quiet CODE_SIGNING_ALLOWED=NO
+
+      - name: Collect the screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/screenshots" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+
+      - name: TEMP screenshots in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/screenshots" && for f in *.png; do
+            n=$(jq -r --arg f "$f" '[.[].attachments[] | select(.exportedFileName==$f) | .suggestedHumanReadableName][0]' manifest.json)
+            sips -s format jpeg -s formatOptions 70 -Z 1100 "$f" --out /tmp/x.jpg >/dev/null
+            echo "SHOT $n $(base64 -i /tmp/x.jpg | tr -d '\n')"
+          done

@@ -19,24 +19,41 @@ public enum AddButtonState: Equatable, Sendable {
     case add, added, moveToWall, onWall
 }
 
-/// The albums on this device, both lists. Saved as the same JSON as a web
-/// app backup. (CloudKit sync replaces the file in the App Store app.)
+/// The albums on this device, both lists, and the listening history. Two JSON
+/// files, because a note is saved as it is typed and a history can be large.
 @MainActor
 public final class LibraryStore: ObservableObject {
     @Published public private(set) var albums: [Album] = []
-    private let fileURL: URL?
+    @Published public private(set) var history = ListeningHistory()
+    /// The last save failed: what is on screen would be lost on closing the app.
+    @Published public private(set) var saveFailed = false
+    /// The wall could not be read. The file was put aside, not overwritten.
+    public private(set) var damagedFile: URL?
 
-    public init(fileURL: URL? = LibraryStore.defaultFileURL) {
-        self.fileURL = fileURL
-        if let fileURL, let data = try? Data(contentsOf: fileURL), let backup = try? Backup.decode(data) {
-            albums = backup.library
+    private let folder: URL?
+    private var pending: Task<Void, Never>?
+    private var libraryURL: URL? { folder?.appendingPathComponent("library.json") }
+    private var historyURL: URL? { folder?.appendingPathComponent("history.json") }
+
+    public init(folder: URL? = LibraryStore.defaultFolder) {
+        self.folder = folder
+        if let url = libraryURL, FileManager.default.fileExists(atPath: url.path) {
+            if let data = try? Data(contentsOf: url), let backup = Backup.read(data) {
+                albums = backup.library
+            } else {
+                let aside = url.deletingLastPathComponent().appendingPathComponent("library-damaged-\(Int(Date().timeIntervalSince1970)).json")
+                try? FileManager.default.moveItem(at: url, to: aside)
+                damagedFile = aside
+            }
+        }
+        if let url = historyURL, let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(ListeningHistory.self, from: data) {
+            history = saved
         }
     }
 
-    public nonisolated static var defaultFileURL: URL? {
+    public nonisolated static var defaultFolder: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Spinwall", isDirectory: true)
-            .appendingPathComponent("library.json")
     }
 
     // MARK: Reading
@@ -44,7 +61,7 @@ public final class LibraryStore: ObservableObject {
     public func albums(on shelf: Shelf, sortedBy order: SortOrder = .added) -> [Album] {
         let list = albums.filter { $0.shelf == shelf }
         let order = shelf == .queue && order == .rating ? .added : order
-        func byArtist(_ a: Album, _ b: Album) -> ComparisonResult { a.artist.localizedCaseInsensitiveCompare(b.artist) }
+        func byArtist(_ a: Album, _ b: Album) -> ComparisonResult { a.artist.compare(b.artist, options: [.caseInsensitive, .diacriticInsensitive]) }
         switch order {
         case .added:
             return list.sorted { $0.addedAt > $1.addedAt }
@@ -113,9 +130,23 @@ public final class LibraryStore: ObservableObject {
     public func restore(_ backup: Backup) {
         albums = backup.library
         save()
+        setHistory(backup.history)
     }
 
-    public func backupData() throws -> Data { try Backup(library: albums).encoded() }
+    public func setHistory(_ new: ListeningHistory) {
+        history = new
+        write(try? JSONEncoder().encode(new), to: historyURL)
+    }
+
+    public func backup() -> Backup { Backup(library: albums, history: history) }
+
+    /// Saves now what was waiting to be saved: the app is about to be put away.
+    public func flush() {
+        guard pending != nil else { return }
+        pending?.cancel()
+        pending = nil
+        write(try? Backup(library: albums).encoded(), to: libraryURL)
+    }
 
     // MARK: Private
 
@@ -126,9 +157,25 @@ public final class LibraryStore: ObservableObject {
         save()
     }
 
+    // A short wait, so that typing a note does not write the file at every letter.
     private func save() {
-        guard let fileURL, let data = try? backupData() else { return }
-        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
+        guard pending == nil else { return }
+        pending = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    private func write(_ data: Data?, to url: URL?) {
+        guard let url else { return }
+        do {
+            guard let data else { throw CocoaError(.fileWriteUnknown) }
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            if saveFailed { saveFailed = false }
+        } catch {
+            saveFailed = true
+        }
     }
 }

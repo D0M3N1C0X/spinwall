@@ -10,6 +10,12 @@ public struct Track: Codable, Hashable, Sendable, Identifiable {
 
     public var id: String { "\(disc)-\(n)" }
 
+    /// "4:07", rounded to the second first, so 3:59.7 is 4:00.
+    public var clock: String {
+        let s = Int((Double(ms) / 1000).rounded())
+        return ms > 0 ? String(format: "%d:%02d", s / 60, s % 60) : ""
+    }
+
     public init(n: Int, disc: Int, title: String, ms: Int, preview: URL? = nil) {
         self.n = n
         self.disc = disc
@@ -19,10 +25,28 @@ public struct Track: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+extension Track {
+    private enum CodingKeys: String, CodingKey { case n, disc, title, ms, preview }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        n = c.count(.n)
+        disc = max(1, c.count(.disc))
+        title = c.text(.title)
+        ms = c.count(.ms)
+        preview = c.link(.preview)
+    }
+}
+
 /// Two or three sentences from Wikipedia, with the page they came from.
 public struct Blurb: Codable, Hashable, Sendable {
     public var text: String
     public var url: URL
+
+    public init(text: String, url: URL) {
+        self.text = text
+        self.url = url
+    }
 }
 
 /// Which list an album is on: the wall of albums you've heard, or "To listen".
@@ -34,7 +58,7 @@ public enum Shelf: String, Codable, Sendable, CaseIterable {
 /// backup saved from the web app opens in the native app unchanged.
 public struct Album: Codable, Hashable, Sendable, Identifiable {
     public var id: String
-    public var itunesId: Int
+    public var itunesId: Int?       // nil when the album is not in Apple's catalogue
     public var title: String
     public var artist: String
     public var year: Int?
@@ -42,7 +66,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
     public var trackCount: Int
     public var durationMs: Int
     public var tracks: [Track]
-    public var artwork: URL
+    public var artwork: URL?
     public var appleMusicUrl: URL?
     public var label: String?
 
@@ -57,7 +81,7 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
 
     public init(
         itunesId: Int, title: String, artist: String, year: Int?, genre: String,
-        trackCount: Int, tracks: [Track], artwork: URL, appleMusicUrl: URL?, label: String?,
+        trackCount: Int, tracks: [Track], artwork: URL?, appleMusicUrl: URL?, label: String?,
         shelf: Shelf = .wall, addedAt: Date = Date()
     ) {
         self.id = "itunes:\(itunesId)"
@@ -91,79 +115,57 @@ public struct Album: Codable, Hashable, Sendable, Identifiable {
 
     public var hasPreviews: Bool { tracks.contains { $0.preview != nil } }
 
+    // Always the Gregorian calendar, whichever one the phone shows dates in.
+    private static let calendar = Calendar(identifier: .gregorian)
+
     public static func day(_ date: Date) -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    // Backups from older versions miss some fields: fill in sensible defaults.
+    public static func date(day: String) -> Date? {
+        let p = day.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12))
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, itunesId, title, artist, year, genre, trackCount, durationMs, tracks, artwork,
              appleMusicUrl, label, shelf, addedAt, rating, note, listenedOn, blurb, blurbTried
     }
 
+    /// A backup may be hand-edited, cut short or written by another version, so
+    /// each field is checked as in the web app's backup.js. Only an album
+    /// without a title is refused.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        itunesId = try c.decode(Int.self, forKey: .itunesId)
-        id = try c.decodeIfPresent(String.self, forKey: .id) ?? "itunes:\(itunesId)"
-        title = try c.decode(String.self, forKey: .title)
-        artist = try c.decode(String.self, forKey: .artist)
-        year = try c.decodeIfPresent(Int.self, forKey: .year)
-        genre = try c.decodeIfPresent(String.self, forKey: .genre) ?? ""
-        tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
-        trackCount = try c.decodeIfPresent(Int.self, forKey: .trackCount) ?? tracks.count
-        durationMs = try c.decodeIfPresent(Int.self, forKey: .durationMs) ?? tracks.reduce(0) { $0 + $1.ms }
-        artwork = try c.decode(URL.self, forKey: .artwork)
-        appleMusicUrl = try? c.decodeIfPresent(URL.self, forKey: .appleMusicUrl)
-        label = try c.decodeIfPresent(String.self, forKey: .label)
-        shelf = (try? c.decodeIfPresent(Shelf.self, forKey: .shelf)) ?? .wall
-        addedAt = try c.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
-        rating = try c.decodeIfPresent(Int.self, forKey: .rating) ?? 0
-        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
-        listenedOn = try c.decodeIfPresent(String.self, forKey: .listenedOn) ?? Album.day(addedAt)
-        blurb = try? c.decodeIfPresent(Blurb.self, forKey: .blurb)
-        blurbTried = try c.decodeIfPresent(Bool.self, forKey: .blurbTried) ?? false
-    }
-}
-
-/// The backup file the web app saves ("Settings → Backup → Save").
-public struct Backup: Codable, Sendable {
-    public var app: String
-    public var version: Int
-    public var library: [Album]
-
-    public static func decode(_ data: Data) throws -> Backup {
-        let decoder = JSONDecoder()
-        // JavaScript writes dates as "2026-10-20T09:41:00.000Z".
-        decoder.dateDecodingStrategy = .custom { d in
-            let text = try d.singleValueContainer().decode(String.self)
-            let withFraction = ISO8601DateFormatter()
-            withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            if let date = withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text) { return date }
-            throw DecodingError.dataCorruptedError(in: try d.singleValueContainer(), debugDescription: "Unreadable date \(text)")
+        let number = c.count(.itunesId)
+        itunesId = number > 0 ? number : nil
+        title = c.text(.title).trimmingCharacters(in: .whitespacesAndNewlines)
+        let written = c.text(.id)
+        id = written.isEmpty && number > 0 ? "itunes:\(number)" : written
+        guard !title.isEmpty, !id.isEmpty else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "An album without a title"))
         }
-        let backup = try decoder.decode(Backup.self, from: data)
-        guard backup.app == "spinwall" else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Not a Spinwall backup"))
-        }
-        return backup
-    }
-
-    public init(library: [Album]) {
-        app = "spinwall"
-        version = 1
-        self.library = library
-    }
-
-    /// The same JSON the web app writes, so a backup moves both ways.
-    public func encoded() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .custom { date, e in
-            let f = ISO8601DateFormatter()
-            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            var c = e.singleValueContainer()
-            try c.encode(f.string(from: date))
-        }
-        return try encoder.encode(self)
+        artist = c.text(.artist)
+        let released = c.count(.year)
+        year = released > 0 ? released : nil
+        genre = c.text(.genre)
+        tracks = (try? c.decode([Lossy<Track>].self, forKey: .tracks))?.compactMap(\.value) ?? []
+        trackCount = c.count(.trackCount)
+        if trackCount == 0 { trackCount = tracks.count }
+        durationMs = c.count(.durationMs)
+        artwork = c.link(.artwork)
+        appleMusicUrl = c.link(.appleMusicUrl)
+        label = c.text(.label)
+        shelf = (try? c.decode(Shelf.self, forKey: .shelf)) ?? .wall
+        addedAt = JSDate.read(c.text(.addedAt)) ?? Date()
+        rating = min(5, c.count(.rating))
+        note = c.text(.note, max: 20000)
+        let day = c.text(.listenedOn)
+        listenedOn = day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil ? day : ""
+        blurb = (try? c.decodeIfPresent(Blurb.self, forKey: .blurb)).flatMap { $0 }
+        if blurb?.url.scheme != "https" || blurb?.text.isEmpty == true { blurb = nil }
+        blurbTried = (try? c.decode(Bool.self, forKey: .blurbTried)) ?? false
     }
 }

@@ -4,24 +4,20 @@ import SpinwallKit
 /// The back of a turned-over cover: the songs, each playable as a 30-second
 /// preview, and buttons to open the album in Apple Music or Spotify.
 /// Mirrors renderBack() in the web app.
-public struct CoverBackView: View {
+struct CoverBackView: View {
     let album: Album
     @ObservedObject var player: PreviewPlayer
+    var loading = false
+    var topSong: AlbumStats?
     var onTurnBack: () -> Void
 
-    public init(album: Album, player: PreviewPlayer, onTurnBack: @escaping () -> Void) {
-        self.album = album
-        self.player = player
-        self.onTurnBack = onTurnBack
-    }
-
-    public var body: some View {
+    var body: some View {
         VStack(spacing: 0) {
             Button(action: onTurnBack) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(album.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(["\(album.trackCount) songs", album.lengthText].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text([album.trackCount > 0 ? plural(album.trackCount, "song") : "", album.lengthText].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -31,15 +27,30 @@ public struct CoverBackView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Turn back to the cover")
+            .accessibilityLabel("Turn back to the cover of \(album.title)")
 
             Divider().opacity(0.4)
 
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(album.tracks.enumerated()), id: \.element.id) { i, track in
-                        TrackRow(track: track, state: rowState(i)) { player.toggle(album, at: i) }
+            if album.tracks.isEmpty {
+                Text(loading ? "Loading the songs…" : "No song list available. Turn the cover back and try again.")
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(album.tracks.enumerated()), id: \.offset) { i, track in
+                            if startsDisc(i) {
+                                Text("Disc \(track.disc)")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 14).padding(.top, 8)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            TrackRow(track: track, state: rowState(i), mostPlayed: isTop(track)) { player.toggle(album, at: i) }
+                        }
                     }
+                    .padding(.vertical, 4)
                 }
             }
 
@@ -55,12 +66,24 @@ public struct CoverBackView: View {
         .background(
             LinearGradient(colors: [Color(white: 0.24), Color(white: 0.11)], startPoint: .topLeading, endPoint: .bottomTrailing)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+        .shadow(color: .black.opacity(0.5), radius: 24, y: 16)
     }
 
     private var spotifySearchURL: URL? {
         let q = "\(album.artist) \(album.title)".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
         return URL(string: "https://open.spotify.com/search/\(q)")
+    }
+
+    private func startsDisc(_ i: Int) -> Bool {
+        let discs = album.tracks.map(\.disc)
+        return Set(discs).count > 1 && (i == 0 || discs[i - 1] != discs[i])
+    }
+
+    private func isTop(_ track: Track) -> Bool {
+        guard let topSong, topSong.topCount > 1 else { return false }
+        return topSong.topKey == trackKey(artist: album.artist, track: track.title)
     }
 
     private func rowState(_ i: Int) -> TrackRow.State {
@@ -74,6 +97,7 @@ struct TrackRow: View {
 
     let track: Track
     let state: State
+    var mostPlayed = false
     let action: () -> Void
 
     var body: some View {
@@ -81,18 +105,19 @@ struct TrackRow: View {
             HStack(spacing: 8) {
                 indicator.frame(width: 20, alignment: .trailing)
                 Text(track.title).fontWeight(isActive ? .semibold : .regular).lineLimit(1)
+                if mostPlayed { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
                 Spacer(minLength: 6)
-                Text(duration).foregroundStyle(.secondary).monospacedDigit()
+                Text(track.clock).foregroundStyle(.secondary).monospacedDigit()
             }
             .padding(.horizontal, 14)
-            .frame(minHeight: 34)
+            .frame(minHeight: 40)
             .background(alignment: .leading) { progressFill }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(track.preview == nil)
         .opacity(track.preview == nil ? 0.6 : 1)
-        .accessibilityLabel(track.preview == nil ? track.title : "Play a 30-second preview of \(track.title)")
+        .accessibilityLabel((track.preview == nil ? track.title : "Play a 30-second preview of \(track.title)") + (mostPlayed ? " (your most played)" : ""))
         .accessibilityAddTraits(state == .idle ? [] : .isSelected)
     }
 
@@ -122,11 +147,6 @@ struct TrackRow: View {
             }
         }
     }
-
-    private var duration: String {
-        let s = Int((Double(track.ms) / 1000).rounded())
-        return track.ms > 0 ? String(format: "%d:%02d", s / 60, s % 60) : ""
-    }
 }
 
 /// Three bouncing bars while a preview plays (still for Reduce Motion).
@@ -154,7 +174,7 @@ struct CapsuleLinkStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.footnote.weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 34)
+            .frame(maxWidth: .infinity, minHeight: 40)
             .background(Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.2 : 0.1)))
     }
 }

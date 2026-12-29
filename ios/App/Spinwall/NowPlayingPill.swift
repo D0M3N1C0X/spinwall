@@ -2,12 +2,10 @@ import SwiftUI
 import SpinwallKit
 
 /// The glass capsule under the wall while a preview plays: tap to pause or resume.
-public struct NowPlayingPill: View {
+struct NowPlayingPill: View {
     @ObservedObject var player: PreviewPlayer
 
-    public init(player: PreviewPlayer) { self.player = player }
-
-    public var body: some View {
+    var body: some View {
         if let track = player.track {
             Button {
                 player.isPlaying ? player.pause() : player.resume()
@@ -31,17 +29,14 @@ public struct NowPlayingPill: View {
 }
 
 extension View {
-    /// Liquid Glass on iOS 26; a material capsule on older systems and on the
-    /// Swift 5.8 toolchain used to check this package on the 2017 MacBook.
-    @ViewBuilder func liquidGlassCapsule() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26, macOS 26, *) {
-            self.glassEffect(.regular.interactive(), in: .capsule)
+    func liquidGlassCapsule(interactive: Bool = true) -> some View { liquidGlass(in: Capsule(), interactive: interactive) }
+
+    /// Liquid Glass on iOS 26, a material on iOS 18.
+    @ViewBuilder func liquidGlass(in shape: some Shape, interactive: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         } else {
-            self.background(.ultraThinMaterial, in: Capsule())
+            background(.ultraThinMaterial, in: shape)
         }
-        #else
-        self.background(.ultraThinMaterial, in: Capsule())
-        #endif
     }
 }
