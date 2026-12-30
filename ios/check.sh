@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks the Swift code with the Command Line Tools alone (no Xcode), as on the
 # 2017 MacBook where `swift build` fails looking for Xcode's platform files.
-#   ./check.sh            compile SpinwallKit and SpinwallUI, run the offline checks
+#   ./check.sh            compile SpinwallKit, run the offline checks
 #   ./check.sh --online   also ask Apple's catalogue for a real album
 set -e
 cd "$(dirname "$0")"
@@ -14,9 +14,6 @@ swiftc -parse-as-library -emit-library -emit-module -module-name SpinwallKit \
   -target "$TARGET" -emit-module-path "$OUT/SpinwallKit.swiftmodule" \
   -o "$OUT/libSpinwallKit.dylib" -Xlinker -install_name -Xlinker @rpath/libSpinwallKit.dylib \
   Sources/SpinwallKit/*.swift
-
-echo "Type-checking SpinwallUI…"
-swiftc -typecheck -module-name SpinwallUI -target "$TARGET" -I "$OUT" Sources/SpinwallUI/*.swift
 
 echo "Running kit-check…"
 swiftc -target "$TARGET" -I "$OUT" -L "$OUT" -lSpinwallKit -Xlinker -rpath -Xlinker "$OUT" \

@@ -1,0 +1,314 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		5B1A00000000000000000001 /* SpinwallKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5B1A00000000000000000002; };
+		5B1A00000000000000000003 /* Spinwall.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Spinwall.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5B1A00000000000000000004 /* SpinwallUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpinwallUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5B1A00000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5B1A00000000000000000006 /* Spinwall */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Spinwall; sourceTree = "<group>"; };
+		5B1A00000000000000000007 /* SpinwallUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = SpinwallUITests; sourceTree = "<group>"; };
+		5B1A00000000000000000010 = {
+			isa = PBXGroup;
+			children = (
+				5B1A00000000000000000006,
+				5B1A00000000000000000007,
+				5B1A00000000000000000005,
+				5B1A00000000000000000011,
+			);
+			sourceTree = "<group>";
+		};
+		5B1A00000000000000000011 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5B1A00000000000000000003,
+				5B1A00000000000000000004,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5B1A00000000000000000020 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B1A00000000000000000021 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5B1A00000000000000000001,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B1A00000000000000000022 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B1A00000000000000000023 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B1A00000000000000000024 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B1A00000000000000000025 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B1A00000000000000000030 /* Spinwall */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5B1A00000000000000000050;
+			buildPhases = (
+				5B1A00000000000000000020,
+				5B1A00000000000000000021,
+				5B1A00000000000000000022,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5B1A00000000000000000006,
+			);
+			name = Spinwall;
+			packageProductDependencies = (
+				5B1A00000000000000000002,
+			);
+			productName = Spinwall;
+			productReference = 5B1A00000000000000000003;
+			productType = "com.apple.product-type.application";
+		};
+		5B1A00000000000000000031 /* SpinwallUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5B1A00000000000000000051;
+			buildPhases = (
+				5B1A00000000000000000023,
+				5B1A00000000000000000024,
+				5B1A00000000000000000025,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5B1A00000000000000000033,
+			);
+			fileSystemSynchronizedGroups = (
+				5B1A00000000000000000007,
+			);
+			name = SpinwallUITests;
+			packageProductDependencies = (
+			);
+			productName = SpinwallUITests;
+			productReference = 5B1A00000000000000000004;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		5B1A00000000000000000032 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5B1A00000000000000000040;
+			proxyType = 1;
+			remoteGlobalIDString = 5B1A00000000000000000030;
+			remoteInfo = Spinwall;
+		};
+		5B1A00000000000000000033 = {
+			isa = PBXTargetDependency;
+			target = 5B1A00000000000000000030;
+			targetProxy = 5B1A00000000000000000032;
+		};
+		5B1A00000000000000000040 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					5B1A00000000000000000031 = {
+						TestTargetID = 5B1A00000000000000000030;
+					};
+				};
+			};
+			buildConfigurationList = 5B1A00000000000000000052;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5B1A00000000000000000010;
+			packageReferences = (
+				5B1A00000000000000000041,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5B1A00000000000000000011;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5B1A00000000000000000030,
+				5B1A00000000000000000031,
+			);
+		};
+		5B1A00000000000000000041 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+		5B1A00000000000000000002 /* SpinwallKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpinwallKit;
+		};
+		5B1A00000000000000000060 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		5B1A00000000000000000061 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5B1A00000000000000000062 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Spinwall;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves the picture of your wall, when you ask for it from the share menu.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.d0m3n1c0x.spinwall";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		5B1A00000000000000000063 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Spinwall;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves the picture of your wall, when you ask for it from the share menu.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.d0m3n1c0x.spinwall";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		5B1A00000000000000000064 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.d0m3n1c0x.spinwall.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Spinwall;
+			};
+			name = Debug;
+		};
+		5B1A00000000000000000065 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.d0m3n1c0x.spinwall.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Spinwall;
+			};
+			name = Release;
+		};
+		5B1A00000000000000000050 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B1A00000000000000000062,
+				5B1A00000000000000000063,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5B1A00000000000000000051 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B1A00000000000000000064,
+				5B1A00000000000000000065,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5B1A00000000000000000052 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B1A00000000000000000060,
+				5B1A00000000000000000061,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 5B1A00000000000000000040 /* Project object */;
+}
